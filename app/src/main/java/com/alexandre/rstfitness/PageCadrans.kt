@@ -76,9 +76,6 @@ import kotlin.math.sign
 private val LARGEUR = 206.dp
 private const val TOURS = 2000
 
-/** En dessous de cette hauteur, la montre deviendrait illisible : la page défile. */
-private val HAUTEUR_MIN = 720.dp
-
 @Composable
 fun PageCadrans(
     m: Modele, marges: PaddingValues, liaisons: Liaisons, aller: (Int) -> Unit,
@@ -89,20 +86,15 @@ fun PageCadrans(
     if (m.montre.lien == Lien.Absente) Page(marges) {
         Entete(m.montre) { ouvert = true }
         PremiereFois(relier, autorisations)
-    } else BoxWithConstraints(Modifier.fillMaxSize()) {
-        val defile = maxHeight < HAUTEUR_MIN
-        Column(
-            (if (defile) Modifier.verticalScroll(rememberScrollState()).height(HAUTEUR_MIN) else Modifier.fillMaxSize()).padding(marges),
-        ) {
-            Entete(m.montre) { ouvert = true }
-            val liste = cadrans
-            when {
-                liste == null -> Spacer(Modifier.weight(1f))
-                liste.isEmpty() -> SansCadran(m)
-                else -> key(liste.map { it.id }) { Carrousel(m, liste) }
-            }
-            Trio(m, aller)
+    } else PageFixe(marges, 720.dp) {
+        Entete(m.montre) { ouvert = true }
+        val liste = cadrans
+        when {
+            liste == null -> Spacer(Modifier.weight(1f))
+            liste.isEmpty() -> SansCadran(m)
+            else -> key(liste.map { it.id }) { Carrousel(m, liste) }
         }
+        Trio(m, aller)
     }
     Feuille(ouvert, { ouvert = false }) {
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {

@@ -235,7 +235,10 @@ class EcransTest : TestBase() {
         assertNotNull(feuille)
         image(feuille.window!!, "calendrier")
         feuille.onBackPressed(); attendre(1000)
-        toucher(vue, vue.width * 5 / 6f, y); attendre(2500); image(ecran.get().window, "coeur"); defiler(vue); image(ecran.get().window, "coeur-bas")
+        toucher(vue, vue.width * 5 / 6f, y); attendre(2500); image(ecran.get().window, "coeur"); attendre(1000); image(ecran.get().window, "coeur")
+        val ouOnglets = vue.height - (20 + 116 + 18 + 178 + 12 + 22) * 3f
+        toucher(vue, vue.width / 2f, ouOnglets); attendre(1500); image(ecran.get().window, "coeur-zones"); attendre(300); image(ecran.get().window, "coeur-zones")
+        toucher(vue, vue.width * .8f, ouOnglets); attendre(1500); image(ecran.get().window, "coeur-repos"); attendre(300); image(ecran.get().window, "coeur-repos")
         ecran.pause().stop().destroy()
     }
 

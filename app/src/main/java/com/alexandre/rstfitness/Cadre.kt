@@ -13,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -61,6 +62,15 @@ fun animationsActives(): Boolean {
 @Composable
 fun Page(marges: PaddingValues, contenu: @Composable ColumnScope.() -> Unit) =
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(marges), content = contenu)
+
+/** Page qui tient dans l'écran ; elle ne défile que si la hauteur descend sous [min], où elle deviendrait illisible. */
+@Composable
+fun PageFixe(marges: PaddingValues, min: Dp, contenu: @Composable ColumnScope.() -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val defile = maxHeight < min
+    Column(
+        (if (defile) Modifier.verticalScroll(rememberScrollState()).height(min) else Modifier.fillMaxSize()).padding(marges), content = contenu,
+    )
+}
 
 /** Laisse un élément occuper aussi les marges de la page. */
 fun Modifier.deborder(marge: Dp) = layout { mesurable, contraintes ->
