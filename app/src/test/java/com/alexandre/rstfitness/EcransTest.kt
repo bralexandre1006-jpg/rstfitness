@@ -199,6 +199,25 @@ class EcransTest : TestBase() {
     }
 
     @Test
+    fun connexionSansReponse() {
+        val m = montre()
+        VeilleConnexion.demarrer(context)
+        val app = shadowOf(context.applicationContext as android.app.Application)
+        fun actions() = generateSequence { app.nextStartedService?.action }.filter { it == DeviceService.ACTION_CONNECT || it == DeviceService.ACTION_DISCONNECT }.toList()
+        fun passe(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        m.setUpdateState(GBDevice.State.CONNECTING, context); passe(30_000)
+        m.setUpdateState(GBDevice.State.AUTHENTICATING, context); actions(); passe(29_000)
+        assertTrue(actions().isEmpty())
+        passe(2_000)
+        assertEquals(listOf(DeviceService.ACTION_DISCONNECT), actions())
+        m.setUpdateState(GBDevice.State.NOT_CONNECTED, context); passe(4_000)
+        assertEquals(listOf(DeviceService.ACTION_CONNECT), actions())
+        m.setUpdateState(GBDevice.State.CONNECTING, context); passe(10_000)
+        m.setUpdateState(GBDevice.State.INITIALIZED, context); passe(120_000)
+        assertTrue(actions().isEmpty())
+    }
+
+    @Test
     fun totalDeLaMontre() {
         val m = montre()
         PasMontre.recu(m.address, 6482)

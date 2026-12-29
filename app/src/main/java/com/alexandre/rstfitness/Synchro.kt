@@ -6,8 +6,13 @@ import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
+import androidx.core.content.IntentCompat
 import androidx.core.content.edit
+import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.service.receivers.GBAutoFetchReceiver
@@ -37,6 +42,7 @@ class Synchro : BroadcastReceiver() {
 
         fun lancer(contexte: Context) {
             if (contexte.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled != true) return
+            VeilleConnexion.repartir()
             val app = GBApplication.app()
             for (montre in app.deviceManagerInstance.devices) {
                 if (montre.state > GBDevice.State.WAITING_FOR_RECONNECT) continue
@@ -60,6 +66,55 @@ class Synchro : BroadcastReceiver() {
                 putString("pref_key_theme", contexte.getString(nodomain.freeyourgadget.gadgetbridge.R.string.pref_theme_value_dark))
             }
             programmer(contexte)
+            VeilleConnexion.demarrer(contexte)
         }
+    }
+}
+
+/** Relance une connexion restée sans réponse : sans ça, l'app attendrait la montre sans fin et refuserait tout nouvel essai. */
+object VeilleConnexion : BroadcastReceiver() {
+    const val PATIENCE = 60_000L
+    private const val PAUSE = 3_000L
+    private const val ESSAIS_MAX = 5
+
+    private val horloge = Handler(Looper.getMainLooper())
+    private val attentes = HashMap<String, Runnable>()
+    private val essais = HashMap<String, Int>()
+
+    fun demarrer(contexte: Context) =
+        LocalBroadcastManager.getInstance(contexte).registerReceiver(this, IntentFilter(GBDevice.ACTION_DEVICE_CHANGED))
+
+    /** Redonne tous ses essais à la montre, à l'ouverture de l'app ou à la synchro. */
+    fun repartir() = essais.clear()
+
+    private fun montre(adresse: String) = GBApplication.app().deviceManagerInstance.getDeviceByAddress(adresse)
+
+    private fun enAttente(m: GBDevice) = m.state in setOf(
+        GBDevice.State.CONNECTING, GBDevice.State.CONNECTED, GBDevice.State.INITIALIZING, GBDevice.State.AUTHENTICATING,
+    )
+
+    override fun onReceive(contexte: Context, intent: Intent) {
+        val adresse = IntentCompat.getParcelableExtra(intent, GBDevice.EXTRA_DEVICE, GBDevice::class.java)?.address ?: return
+        // Une montre en cours d'ajout n'est pas encore dans la liste : elle peut attendre un accord au poignet.
+        val m = montre(adresse) ?: return
+        if (!enAttente(m)) {
+            attentes.remove(adresse)?.let(horloge::removeCallbacks)
+            if (m.isInitialized) essais.remove(adresse)
+        } else if (adresse !in attentes) {
+            val fin = Runnable { attentes.remove(adresse); relancer(adresse) }
+            attentes[adresse] = fin
+            horloge.postDelayed(fin, PATIENCE)
+        }
+    }
+
+    private fun relancer(adresse: String) {
+        val m = montre(adresse)?.takeIf(::enAttente) ?: return
+        val n = (essais[adresse] ?: 0) + 1
+        essais[adresse] = n
+        val service = GBApplication.app().deviceServiceInstance
+        service.forDevice(m).disconnect()
+        if (n < ESSAIS_MAX) horloge.postDelayed({
+            montre(adresse)?.takeIf { it.state <= GBDevice.State.WAITING_FOR_RECONNECT }?.let { service.forDevice(it).connect() }
+        }, PAUSE)
     }
 }
