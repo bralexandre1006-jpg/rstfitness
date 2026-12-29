@@ -17,6 +17,7 @@ import androidx.core.content.IntentCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager
 import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.XiaomiCoordinator
@@ -73,6 +75,8 @@ class Modele(app: Application) : AndroidViewModel(app) {
     private var ecoute = false
     private var listeDemandee = false
     private var garde: Job? = null
+    private var releve: Job? = null
+    private var pasBase: Int? = null
 
     private val recepteur = object : BroadcastReceiver() {
         override fun onReceive(contexte: Context, intent: Intent) {
@@ -80,7 +84,7 @@ class Modele(app: Application) : AndroidViewModel(app) {
                 GBApplication.ACTION_NEW_DATA -> rafraichir()
                 DeviceService.ACTION_REALTIME_SAMPLES -> {
                     val mesure = IntentCompat.getSerializableExtra(intent, DeviceService.EXTRA_REALTIME_SAMPLE, java.io.Serializable::class.java)
-                    (mesure as? ActivitySample)?.heartRate?.takeIf { it in 25..230 }?.let { direct = it }
+                    (mesure as? ActivitySample)?.heartRate?.takeIf { ecoute && it in 25..230 }?.let { direct = it }
                 }
                 else -> lireMontre()
             }
@@ -95,6 +99,8 @@ class Modele(app: Application) : AndroidViewModel(app) {
             addAction(DeviceService.ACTION_REALTIME_SAMPLES)
         })
         CadransMontre.charger(app)
+        PasMontre.charger()
+        viewModelScope.launch { PasMontre.dernier.collect { majPas() } }
         relireFichiers()
         lireMontre()
     }
@@ -120,11 +126,11 @@ class Modele(app: Application) : AndroidViewModel(app) {
         )
         if (change) {
             nuits.clear(); repos.clear(); moisCharges.clear(); coeurs.clear()
-            pas = null; premierJour = null
+            pasBase = null; pas = null; premierJour = null
             rafraichir()
         }
         if (montre.lien == Lien.Connectee) {
-            if (!listeDemandee) { listeDemandee = true; service()?.onAppInfoReq() }
+            if (!listeDemandee) { listeDemandee = true; service()?.onAppInfoReq(); releverPas() }
         } else {
             listeDemandee = false
             if (ecoute) { ecoute = false; direct = null }
@@ -140,6 +146,7 @@ class Modele(app: Application) : AndroidViewModel(app) {
         if (suivi) jour = aujourdhui
         lireMontre()
         rafraichir()
+        releverPas()
         if (appareil != null) Synchro.lancer(getApplication())
     }
 
@@ -149,7 +156,7 @@ class Modele(app: Application) : AndroidViewModel(app) {
         val jours = setOf(aujourdhui, aujourdhui.minusDays(1), jour)
         viewModelScope.launch {
             val total = lire { Donnees.pas(a, aujourdhui) }
-            if (total != null) pas = total
+            if (total != null) { pasBase = total; majPas() }
             if (premierJour == null) premierJour = lire { Donnees.premierJour(a) }
             (jours.map { YearMonth.from(it) } + moisCharges).distinct().forEach { mois(it, true) }
             jours.forEach { coeur(it, true) }
@@ -198,13 +205,35 @@ class Modele(app: Application) : AndroidViewModel(app) {
         service()?.onEnableRealtimeHeartRateMeasurement(oui)
     }
 
+    private fun majPas() {
+        val compteur = PasMontre.duJour(appareil?.address, aujourdhui)
+        pas = listOfNotNull(pasBase, compteur).maxOrNull()
+    }
+
+    /** Le compteur du jour n'arrive qu'avec la mesure en direct : on l'ouvre le temps d'une réponse. */
+    private fun releverPas() {
+        if (ecoute || releve?.isActive == true || montre.lien != Lien.Connectee) return
+        val s = service() ?: return
+        releve = viewModelScope.launch {
+            val recu = CompletableDeferred<Unit>()
+            PasMontre.surReponse = { recu.complete(Unit) }
+            try {
+                s.onEnableRealtimeHeartRateMeasurement(true)
+                withTimeoutOrNull(10_000) { recu.await() }
+            } finally {
+                PasMontre.surReponse = null
+                if (!ecoute) s.onEnableRealtimeHeartRateMeasurement(false)
+            }
+        }
+    }
+
     private fun reunir(persos: List<CadranPerso>, montre: List<CadranMontre>): List<Cadran> {
         val parId = persos.associateBy { it.id }
         val ids = montre.map { it.id }.toSet()
         return montre.map { m ->
             val p = parId[m.id]
-            Cadran(m.id, m.nom.ifBlank { p?.nom ?: "Cadran ${m.id}" }, p?.fichier, p?.apercu, true, m.actif, m.supprimable)
-        } + persos.filter { it.id !in ids }.map { Cadran(it.id, it.nom, it.fichier, it.apercu, false, false, false) }
+            Cadran(m.id, m.nom.ifBlank { p?.nom ?: "Cadran ${m.id}" }, p?.fichier, p?.apercu ?: stock.apercuFourni(m.id), true, m.actif, m.supprimable)
+        } + persos.filter { it.id !in ids }.map { Cadran(it.id, it.nom, it.fichier, it.apercu ?: stock.apercuFourni(it.id), false, false, false) }
     }
 
     private fun relireFichiers() { viewModelScope.launch { persos.value = withContext(Dispatchers.IO) { stock.lister() } } }

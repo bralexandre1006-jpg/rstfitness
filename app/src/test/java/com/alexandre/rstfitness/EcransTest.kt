@@ -37,7 +37,7 @@ import java.time.ZoneId
 import kotlin.math.sin
 
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [35], qualifiers = "fr-w411dp-h890dp-xxhdpi")
+@Config(sdk = [35], qualifiers = "fr-w394dp-h854dp-xxhdpi")
 class EcransTest : TestBase() {
     private val zone = ZoneId.systemDefault()
     private val aujourdhui = LocalDate.now()
@@ -106,6 +106,14 @@ class EcransTest : TestBase() {
         val dossier = File("build/ecrans").apply { mkdirs() }
         File(dossier, "$nom.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
         return b
+    }
+
+    /** Barre d'état de 45 dp et barre de gestes de 20 dp, comme sur le téléphone. */
+    private fun barres(vue: android.view.View) {
+        val i = androidx.core.view.WindowInsetsCompat.Builder()
+            .setInsets(androidx.core.view.WindowInsetsCompat.Type.statusBars(), androidx.core.graphics.Insets.of(0, 135, 0, 0))
+            .setInsets(androidx.core.view.WindowInsetsCompat.Type.navigationBars(), androidx.core.graphics.Insets.of(0, 0, 0, 60)).build()
+        androidx.core.view.ViewCompat.dispatchApplyWindowInsets(vue, i); attendre(500)
     }
 
     private fun remonter(vue: android.view.View) = defiler(vue, -1)
@@ -190,18 +198,39 @@ class EcransTest : TestBase() {
         assertTrue(t.notifications)
     }
 
+    @Test
+    fun totalDeLaMontre() {
+        val m = montre()
+        PasMontre.recu(m.address, 6482)
+        PasMontre.dernier.value = null
+        PasMontre.charger()
+        assertEquals(6482, PasMontre.duJour(m.address, aujourdhui))
+        assertNull(PasMontre.duJour(m.address, aujourdhui.plusDays(1)))
+        assertNull(PasMontre.duJour("autre", aujourdhui))
+    }
+
     private fun lesTroisPages() {
         CadransMontre.recu(listOf(
-            CadranMontre("1", "Orbite", true, false), CadranMontre("2", "Pixel", false, true), CadranMontre("3", "Bloc", false, true),
+            CadranMontre("1", "Orbite", false, false), CadranMontre("167230102", "Double cadre", false, true),
+            CadranMontre("167230103", "Rayons", true, true), CadranMontre("167230105", "Quatre coins", false, true),
         ))
         val ecran = Robolectric.buildActivity(RstActivity::class.java).setup()
         val vue = ecran.get().window.decorView
         attendre(3000)
-        image(ecran.get().window, "cadrans"); defiler(vue); image(ecran.get().window, "cadrans-bas")
+        barres(vue); attendre(1000)
+        // La première capture du simulateur montre encore l'image précédente.
+        image(ecran.get().window, "cadrans"); attendre(500)
+        val avant = image(ecran.get().window, "cadrans"); defiler(vue)
+        assertTrue("la page Cadrans ne doit pas défiler", avant.sameAs(image(ecran.get().window, "cadrans-bas")))
+        toucher(vue, vue.width - 40 * 3f, 45 * 3f + 18 * 3f + 30 * 3f); attendre(1500)
+        val reglages = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertNotNull(reglages)
+        image(reglages.window!!, "reglages")
+        reglages.onBackPressed(); attendre(1000)
         val y = vue.height - 50 * 3f
         toucher(vue, vue.width / 2f, y); attendre(2500); image(ecran.get().window, "sommeil"); defiler(vue); image(ecran.get().window, "sommeil-bas")
         repeat(3) { remonter(vue) }
-        toucher(vue, vue.width / 2f, 96 * 3f); attendre(1500)
+        toucher(vue, vue.width / 2f, (45 + 96) * 3f); attendre(1500)
         val feuille = org.robolectric.shadows.ShadowDialog.getLatestDialog()
         assertNotNull(feuille)
         image(feuille.window!!, "calendrier")

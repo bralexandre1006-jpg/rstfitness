@@ -1136,6 +1136,7 @@ public class XiaomiHealthService extends AbstractXiaomiService {
 
     private void handleRealtimeStats(final RealTimeStats realTimeStats) {
         LOG.debug("Got realtime stats");
+        com.alexandre.rstfitness.PasMontre.recu(getSupport().getDevice().getAddress(), realTimeStats.getSteps());
 
         final boolean noConsumers;
         final boolean oneShot;

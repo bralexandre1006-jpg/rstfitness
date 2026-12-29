@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
@@ -31,8 +33,10 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerSnapDistance
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -55,9 +59,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
@@ -70,53 +76,71 @@ import kotlin.math.sign
 private val LARGEUR = 206.dp
 private const val TOURS = 2000
 
+/** En dessous de cette hauteur, la montre deviendrait illisible : la page défile. */
+private val HAUTEUR_MIN = 720.dp
+
 @Composable
 fun PageCadrans(
     m: Modele, marges: PaddingValues, liaisons: Liaisons, aller: (Int) -> Unit,
     relier: () -> Unit, reglages: () -> Unit, autorisations: () -> Unit,
-) = Page(marges) {
+) {
     val cadrans by m.cadrans.collectAsStateWithLifecycle()
-    val montre = m.montre
-    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Titre("Cadrans")
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(if (montre.lien == Lien.Connectee) Color(0xFF3DDC84) else Teinte.doux))
-                Texte(
-                    when (montre.lien) {
-                        Lien.Absente -> "Aucune montre reliée"
-                        Lien.Deconnectee -> "${montre.nom}, hors de portée"
-                        Lien.Connexion -> "Connexion à ${montre.nom}…"
-                        Lien.Connectee -> if (montre.occupee) "${montre.nom}, synchro en cours" else "${montre.nom} connectée"
-                    },
-                    Modifier.padding(start = 7.dp, end = 10.dp), 14, couleur = Teinte.doux, lignes = 1,
-                )
+    var ouvert by rememberSaveable { mutableStateOf(false) }
+    if (m.montre.lien == Lien.Absente) Page(marges) {
+        Entete(m.montre) { ouvert = true }
+        PremiereFois(relier, autorisations)
+    } else BoxWithConstraints(Modifier.fillMaxSize()) {
+        val defile = maxHeight < HAUTEUR_MIN
+        Column(
+            (if (defile) Modifier.verticalScroll(rememberScrollState()).height(HAUTEUR_MIN) else Modifier.fillMaxSize()).padding(marges),
+        ) {
+            Entete(m.montre) { ouvert = true }
+            val liste = cadrans
+            when {
+                liste == null -> Spacer(Modifier.weight(1f))
+                liste.isEmpty() -> SansCadran(m)
+                else -> key(liste.map { it.id }) { Carrousel(m, liste) }
+            }
+            Trio(m, aller)
+        }
+    }
+    Feuille(ouvert, { ouvert = false }) {
+        Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
+            if (m.montre.lien != Lien.Absente) {
+                Liens(liaisons.telephone)
+                Applis(liaisons)
+            }
+            Row(
+                Modifier.fillMaxWidth().appui(action = reglages).clip(RoundedCornerShape(20.dp)).background(Teinte.carte2).padding(18.dp),
+                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+            ) {
+                Trait(Dessin.reglages, Teinte.doux, 24.dp)
+                Texte("Réglages de la montre", Modifier.weight(1f), 16, 800)
+                Trait(Dessin.droite, Teinte.doux, 20.dp)
             }
         }
-        if (montre.batterie in 0..100) Batterie(montre.batterie)
     }
+}
 
-    if (montre.lien == Lien.Absente) {
-        PremiereFois(relier, autorisations)
-    } else {
-        val liste = cadrans
-        when {
-            liste == null -> Spacer(Modifier.height(560.dp))
-            liste.isEmpty() -> SansCadran(m)
-            else -> key(liste.map { it.id }) { Carrousel(m, liste) }
+@Composable
+private fun Entete(montre: Montre, ouvrir: () -> Unit) = Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(14.dp), Alignment.CenterVertically) {
+    Column(Modifier.weight(1f)) {
+        Titre("Cadrans")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(if (montre.lien == Lien.Connectee) Color(0xFF3DDC84) else Teinte.doux))
+            Texte(
+                when (montre.lien) {
+                    Lien.Absente -> "Aucune montre reliée"
+                    Lien.Deconnectee -> "Hors de portée"
+                    Lien.Connexion -> "Connexion…"
+                    Lien.Connectee -> if (montre.occupee) "Synchro en cours" else "Montre connectée"
+                },
+                Modifier.padding(start = 7.dp), 14, couleur = Teinte.doux, lignes = 1,
+            )
         }
-        Trio(m, aller)
-        Liens(liaisons.telephone)
-        Applis(liaisons)
     }
-    Row(
-        Modifier.padding(top = 12.dp).fillMaxWidth().appui(action = reglages).clip(RoundedCornerShape(20.dp)).background(Teinte.carte).padding(18.dp),
-        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
-    ) {
-        Trait(Dessin.reglages, Teinte.doux, 24.dp)
-        Texte("Réglages de la montre", Modifier.weight(1f), 16, 800)
-        Trait(Dessin.droite, Teinte.doux, 20.dp)
-    }
+    if (montre.batterie in 0..100) Batterie(montre.batterie)
+    BoutonIcone(Dessin.engrenage, "Réglages", Modifier.size(48.dp), action = ouvrir)
 }
 
 @Composable
@@ -153,10 +177,16 @@ private fun PremiereFois(relier: () -> Unit, autorisations: () -> Unit) {
     }
 }
 
+/** Taille de la montre pour que son bracelet tienne dans la hauteur libre. */
+private fun echelle(hauteur: Dp) = (hauteur / 404.dp).coerceIn(.45f, 1.15f)
+
 @Composable
-private fun SansCadran(m: Modele) {
+private fun ColumnScope.SansCadran(m: Modele) {
     val choisir = choixFichiers(m) {}
-    Boitier(Modifier.padding(vertical = 96.dp).fillMaxWidth(), null, "Aucun cadran", 1f)
+    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) {
+        val e = echelle(maxHeight)
+        Boitier(Modifier.graphicsLayer { scaleX = e; scaleY = e }, null, "Aucun cadran", 1f)
+    }
     BoutonPlein("Ajouter un cadran .face", Modifier.fillMaxWidth(), action = choisir)
 }
 
@@ -169,7 +199,7 @@ private fun choixFichiers(m: Modele, fini: (String?) -> Unit): () -> Unit {
 private object Vise { var id: String? = null }
 
 @Composable
-private fun Carrousel(m: Modele, liste: List<Cadran>) {
+private fun ColumnScope.Carrousel(m: Modele, liste: List<Cadran>) {
     val n = liste.size
     val boucle = n >= 3
     val depart = remember { liste.indexOfFirst { it.id == Vise.id }.takeIf { it >= 0 } ?: liste.indexOfFirst { it.actif }.coerceAtLeast(0) }
@@ -183,10 +213,12 @@ private fun Carrousel(m: Modele, liste: List<Cadran>) {
     val avance by animateFloatAsState((enCours?.pourcent ?: 0) / 100f, tween(500), label = "envoi")
     var aSupprimer by remember { mutableStateOf<Cadran?>(null) }
 
-    BoxWithConstraints(Modifier.padding(top = 10.dp).deborder(16.dp).height(396.dp).fillMaxWidth()) {
-        val bord = ((maxWidth - LARGEUR) / 2).coerceAtLeast(0.dp)
+    BoxWithConstraints(Modifier.padding(top = 10.dp).deborder(16.dp).weight(1f).fillMaxWidth()) {
+        val taille = echelle(maxHeight)
+        val large = LARGEUR * taille
+        val bord = ((maxWidth - large) / 2).coerceAtLeast(0.dp)
         HorizontalPager(
-            etat, Modifier.fillMaxSize(), PaddingValues(horizontal = bord), PageSize.Fixed(LARGEUR), beyondViewportPageCount = 1,
+            etat, Modifier.fillMaxSize(), PaddingValues(horizontal = bord), PageSize.Fixed(large), beyondViewportPageCount = 1,
             flingBehavior = PagerDefaults.flingBehavior(etat, PagerSnapDistance.atMost(5)),
         ) { page ->
             val c = liste[page % n]
@@ -196,7 +228,7 @@ private fun Carrousel(m: Modele, liste: List<Cadran>) {
                 translationX = -sign(d) * (e * 34 + (abs(d) - 1).coerceIn(0f, 1f) * 60) * density
                 rotationY = -sign(d) * e * 34
                 cameraDistance = 9 * density
-                scaleX = 1 - e * .27f
+                scaleX = (1 - e * .27f) * taille
                 scaleY = scaleX
             }, Alignment.Center) {
                 Boitier(
@@ -281,9 +313,17 @@ private fun BoutonEnvoi(c: Cadran, enCours: Envoi.EnCours?, avance: Float, modif
 }
 
 @Composable
-private fun image(fichier: File?): ImageBitmap? = produceState<ImageBitmap?>(null, fichier, fichier?.lastModified()) {
-    value = fichier?.let { withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it.path)?.asImageBitmap() } }
-}.value
+private fun image(fichier: File?): ImageBitmap? {
+    val assets = LocalContext.current.assets
+    return produceState<ImageBitmap?>(null, fichier, fichier?.lastModified()) {
+        value = fichier?.path?.let { chemin ->
+            withContext(Dispatchers.IO) {
+                val fourni = chemin.removePrefix(CadransPerso.ASSETS + "/")
+                (if (fourni == chemin) BitmapFactory.decodeFile(chemin) else assets.open(fourni).use(BitmapFactory::decodeStream))?.asImageBitmap()
+            }
+        }
+    }.value
+}
 
 private val bracelet = Brush.horizontalGradient(0f to Color(0xFF17171D), .22f to Color(0xFF2A2A33), .78f to Color(0xFF25252D), 1f to Color(0xFF141419))
 private val metal = Brush.linearGradient(0f to Color(0xFF74747F), .3f to Color(0xFF33333C), .7f to Color(0xFF202027), 1f to Color(0xFF4A4A55))
@@ -293,7 +333,7 @@ private fun Boitier(modifier: Modifier, apercu: File?, nom: String, avance: Floa
     val dessin = image(apercu)
     Box(modifier.semantics { contentDescription = "Cadran $nom" }, Alignment.Center) {
         Box(
-            Modifier.width(LARGEUR).height(244.dp).drawWithContent {
+            Modifier.requiredSize(LARGEUR, 244.dp).drawWithContent {
                 val m = 27.dp.toPx()
                 val h = 92.dp.toPx()
                 val r = androidx.compose.ui.geometry.CornerRadius(16.dp.toPx())
@@ -320,7 +360,7 @@ private fun Boitier(modifier: Modifier, apercu: File?, nom: String, avance: Floa
                 }, Alignment.Center,
             ) {
                 if (dessin != null) Image(dessin, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-                else Texte(nom, Modifier.padding(14.dp), 20, 800, Teinte.doux, -.02f, TextAlign.Center, 3)
+                else if (apercu == null) Texte(nom, Modifier.padding(14.dp), 20, 800, Teinte.doux, -.02f, TextAlign.Center, 3)
             }
         }
     }
@@ -354,7 +394,7 @@ private fun Tuile(nom: String, valeur: String, part: Float, couleur: Color, modi
 }
 
 @Composable
-private fun Liens(t: Telephone) = Carte {
+private fun Liens(t: Telephone) = Column(Modifier.padding(bottom = 26.dp)) {
     var demande by remember { mutableStateOf(false) }
     SousTitre("Téléphone et montre")
     Appli(
@@ -398,7 +438,7 @@ private fun Liens(t: Telephone) = Carte {
 }
 
 @Composable
-private fun Applis(l: Liaisons) = Carte {
+private fun Applis(l: Liaisons) = Column(Modifier.padding(bottom = 22.dp)) {
     SousTitre("Applis reliées")
     Appli("Focus", l.texteFocus, Dessin.pouls, Teinte.citron, l.focus, l::basculerFocus)
     Appli("Breezy Weather", l.texteMeteo, Dessin.nuage, Color(0xFFFFC24A), l.meteo, l::basculerMeteo)

@@ -68,6 +68,10 @@ object CadransMontre {
 /** Fichiers .face ajoutés par l'utilisateur, copiés dans l'espace privé de l'app. */
 class CadransPerso(private val contexte: Context) {
     private val dossier = File(contexte.filesDir, "cadrans").apply { mkdirs() }
+    private val fournis by lazy { contexte.assets.list("cadrans").orEmpty().toSet() }
+
+    /** Image livrée avec l'app : la montre donne le nom de ses cadrans, jamais leur image. */
+    fun apercuFourni(id: String): File? = if ("$id.png" in fournis) File("$ASSETS/cadrans/$id.png") else null
 
     fun lister(): List<CadranPerso> = dossier.listFiles { f -> f.extension == "face" }.orEmpty()
         .sortedBy { it.lastModified() }
@@ -96,5 +100,9 @@ class CadransPerso(private val contexte: Context) {
 
     fun supprimer(id: String) {
         listOf("face", "nom", "png").forEach { File(dossier, "$id.$it").delete() }
+    }
+
+    companion object {
+        const val ASSETS = "/android_asset"
     }
 }

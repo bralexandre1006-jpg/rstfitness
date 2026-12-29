@@ -151,6 +151,10 @@ private fun Ecran(m: Modele, liaisons: Liaisons, relier: () -> Unit, reglages: (
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bas + 104.dp)
                 .background(Brush.verticalGradient(0f to Color.Transparent, .55f to Teinte.fond))
         )
+        Box(
+            Modifier.fillMaxWidth().height(bords.calculateTopPadding() + 12.dp)
+                .background(Brush.verticalGradient(.75f to Teinte.fond, 1f to Color.Transparent))
+        )
         Barre(page, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = bas + 14.dp)) { page = it }
         Message(m, Modifier.align(Alignment.BottomCenter).padding(start = 14.dp, end = 14.dp, bottom = bas + 96.dp))
     }
