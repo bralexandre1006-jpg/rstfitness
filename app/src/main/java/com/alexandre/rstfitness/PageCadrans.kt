@@ -106,6 +106,7 @@ fun PageCadrans(
             else -> key(liste.map { it.id }) { Carrousel(m, liste) }
         }
         Trio(m, aller)
+        Liens(liaisons.telephone)
         Applis(liaisons)
     }
     Row(
@@ -349,6 +350,50 @@ private fun Tuile(nom: String, valeur: String, part: Float, couleur: Color, modi
         Box(Modifier.padding(top = 9.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Teinte.carte2)) {
             Box(Modifier.fillMaxWidth(p).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(couleur))
         }
+    }
+}
+
+@Composable
+private fun Liens(t: Telephone) = Carte {
+    var demande by remember { mutableStateOf(false) }
+    SousTitre("Téléphone et montre")
+    Appli(
+        "Notifications",
+        if (!t.acces) "Autorise RST Fitness à les lire" else if (t.notifications) "Envoyées sur ta montre" else "Coupées sur ta montre",
+        Dessin.cloche, Teinte.citron, t.notifications,
+    ) { if (t.acces) t.envoyer(!t.notifications) else demande = true }
+    if (t.notifications) Row(
+        Modifier.padding(top = 12.dp).fillMaxWidth().height(48.dp).appui { t.choisirApplis() }.clip(RoundedCornerShape(16.dp)).background(Teinte.carte2).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Texte("Choisir les applis", Modifier.weight(1f), 15, 700)
+        Trait(Dessin.droite, Teinte.doux, 18.dp)
+    }
+    val pret = t.demarrage == Telephone.Demarrage.Pret
+    Row(
+        Modifier.padding(top = 14.dp).fillMaxWidth().appui(!pret) { t.autoriserDemarrage() },
+        Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+    ) {
+        Trait(Dessin.marche, if (pret) Teinte.citron else Teinte.alerte, 26.dp, 2.2f)
+        Column(Modifier.weight(1f)) {
+            Texte("Connexion automatique", taille = 17, gras = 800)
+            Texte(
+                when (t.demarrage) {
+                    Telephone.Demarrage.Pret -> "Dès que tu allumes et déverrouilles ton téléphone"
+                    Telephone.Demarrage.SansDemarrage -> "Touche ici et active le démarrage automatique de RST Fitness"
+                    Telephone.Demarrage.SansArrierePlan -> "Touche ici pour l'autoriser à rester actif en arrière-plan"
+                },
+                taille = 14, couleur = Teinte.doux,
+            )
+        }
+        if (!pret) Trait(Dessin.droite, Teinte.doux, 20.dp)
+    }
+    Feuille(demande, { demande = false }) {
+        SousTitre("Accès aux notifications")
+        Texte("Active RST Fitness dans la page qui s'ouvre. Tes notifications vont seulement à ta montre.", Modifier.padding(top = 6.dp), 15, couleur = Teinte.doux)
+        Texte("Le réglage est grisé ? Ouvre les infos de l'appli, touche les trois points en haut, puis « Autoriser les paramètres restreints ».", Modifier.padding(top = 10.dp, bottom = 18.dp), 15, couleur = Teinte.doux)
+        BoutonPlein("Ouvrir l'accès", Modifier.fillMaxWidth()) { demande = false; t.ouvrirAcces() }
+        BoutonPlein("Infos de l'appli", Modifier.padding(top = 8.dp).fillMaxWidth(), Teinte.carte2, Color.White) { t.ouvrirInfos() }
     }
 }
 

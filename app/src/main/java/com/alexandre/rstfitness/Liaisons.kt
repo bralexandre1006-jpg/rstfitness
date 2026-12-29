@@ -35,9 +35,12 @@ class Liaisons(private val contexte: Context, private val adresse: () -> String?
     var texteFocus by mutableStateOf(""); private set
     var texteMeteo by mutableStateOf(""); private set
 
+    val telephone = Telephone(contexte, adresse)
+
     private val prefs get() = GBApplication.getPrefs().preferences
 
     suspend fun relire() {
+        telephone.relire()
         meteo = meteoActive(contexte)
         texteMeteo = if (!meteo) "Pas de météo sur la montre" else Weather.getWeatherSpec()?.let {
             listOfNotNull(

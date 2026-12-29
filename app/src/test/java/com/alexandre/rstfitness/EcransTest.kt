@@ -1,7 +1,10 @@
 package com.alexandre.rstfitness
 
+import android.bluetooth.BluetoothAdapter
+import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Looper
+import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.database.DBHelper
 import nodomain.freeyourgadget.gadgetbridge.devices.XiaomiDailySummarySampleProvider
 import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.XiaomiSampleProvider
@@ -11,7 +14,10 @@ import nodomain.freeyourgadget.gadgetbridge.entities.XiaomiActivitySample
 import nodomain.freeyourgadget.gadgetbridge.entities.XiaomiDailySummarySample
 import nodomain.freeyourgadget.gadgetbridge.entities.XiaomiSleepStageSample
 import nodomain.freeyourgadget.gadgetbridge.entities.XiaomiSleepTimeSample
+import nodomain.freeyourgadget.gadgetbridge.externalevents.AutoStartReceiver
+import nodomain.freeyourgadget.gadgetbridge.externalevents.BluetoothStateChangeReceiver
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceService
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase
 import org.junit.Assert.assertEquals
@@ -153,6 +159,35 @@ class EcransTest : TestBase() {
         remplir(m, 9)
         releaseDbHandler()
         lesTroisPages()
+    }
+
+    @Test
+    fun connexionAuDemarrage() {
+        releaseDbHandler()
+        Synchro.preparer(context)
+        assertTrue(nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationSettings.fromPrefs(GBApplication.getPrefs()).whenScreenOn)
+        val app = shadowOf(context.applicationContext as android.app.Application)
+        while (app.nextStartedService != null) Unit
+        AutoStartReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+        assertEquals(DeviceService.ACTION_CONNECT, app.nextStartedService?.action)
+        BluetoothStateChangeReceiver().onReceive(context, Intent(BluetoothAdapter.ACTION_STATE_CHANGED).putExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.STATE_ON))
+        assertEquals(DeviceService.ACTION_CONNECT, app.nextStartedService?.action)
+    }
+
+    @Test
+    fun notificationsCoupeesEtRemises() {
+        val m = montre()
+        android.provider.Settings.Secure.putString(
+            context.contentResolver, "enabled_notification_listeners",
+            android.content.ComponentName(context, nodomain.freeyourgadget.gadgetbridge.externalevents.NotificationListener::class.java).flattenToString(),
+        )
+        val t = Telephone(context) { m.address }
+        t.relire()
+        assertTrue(t.acces && t.notifications)
+        t.envoyer(false)
+        assertTrue(t.acces && !t.notifications)
+        t.envoyer(true)
+        assertTrue(t.notifications)
     }
 
     private fun lesTroisPages() {

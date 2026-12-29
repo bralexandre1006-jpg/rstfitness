@@ -54,6 +54,8 @@ class Synchro : BroadcastReceiver() {
             if (!prefs.getBoolean("rst_pret", false)) prefs.edit {
                 putBoolean("rst_pret", true)
                 putBoolean(GBPrefs.PREF_AUTO_FETCH_ENABLED, true)
+                putBoolean(GBPrefs.AUTO_CONNECT_BLUETOOTH, true)
+                putBoolean("notifications_generic_whenscreenon", true)
                 putString(GBPrefs.PREF_AUTO_FETCH_INTERVAL_LIMIT, "10")
                 putString("pref_key_theme", contexte.getString(nodomain.freeyourgadget.gadgetbridge.R.string.pref_theme_value_dark))
             }

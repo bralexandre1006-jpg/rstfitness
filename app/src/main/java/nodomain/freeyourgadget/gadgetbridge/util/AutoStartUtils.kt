@@ -47,6 +47,8 @@ object AutoStartUtils {
         return GBApplication.getPrefs().getBoolean(PREF_SETTINGS_OPENED, false)
     }
 
+    fun pageOuverte() = GBApplication.getPrefs().preferences.edit { putBoolean(PREF_SETTINGS_OPENED, true) }
+
     private fun checkMiuiAutoStart(context: Context): Boolean? = try {
         val appOps = context.getSystemService(AppOpsManager::class.java)
         val checkOpNoThrow = AppOpsManager::class.java.getMethod(
