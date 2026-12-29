@@ -206,6 +206,13 @@
         <receiver
             android:name="com.alexandre.rstfitness.Synchro"
             android:exported="false" />
+        <receiver
+            android:name="com.alexandre.rstfitness.RecepteurFocus"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.alexandre.rstfitness.VERS_MONTRE" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=".activities.welcome.WelcomeActivity"
             android:label="@string/first_start_welcome_title"

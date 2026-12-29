@@ -26,12 +26,14 @@ App Android personnelle pour la Redmi Watch 6, faite à partir de Gadgetbridge 2
 ## Où est quoi
 - `app/src/main/java/com/alexandre/rstfitness/` : tout ce qui est propre à RST Fitness.
   - `RstActivity` écran principal et onglets, `PageCadrans`, `PageSommeil`, `PageCoeur`, `Cadre` calendrier et panneaux, `Base` couleurs, police, boutons.
-  - `Modele` état des écrans, `Donnees` lecture de la base, `CadransMontre` cadrans de la montre et fichiers `.face`, `AppsMontre` applis `.rpk` de la montre, `PasMontre` total du jour compté par la montre, `Synchro` relève toutes les 5 min, `Liaisons` Focus et Breezy Weather, `Telephone` notifications et connexion au démarrage.
+  - `Modele` état des écrans, `Donnees` lecture de la base, `CadransMontre` cadrans de la montre et fichiers `.face`, `AppsMontre` applis `.rpk` de la montre, `PasMontre` total du jour compté par la montre, `Synchro` relève toutes les 5 min, `Liaisons` Focus et Breezy Weather, `MessagesFocus` échanges avec l'app Focus de la montre, `Telephone` notifications et connexion au démarrage.
 - `app/src/main/assets/cadrans/<identifiant>.png` : images des cadrans perso (la montre ne donne que leur nom).
 - Code de Gadgetbridge : le modifier le moins possible, pour pouvoir reprendre ses mises à jour.
 
 ## Liaisons
 - Focus (`com.alexandre.focus`) lit les pas dans Santé Connect. Après chaque envoi, RST Fitness lui adresse la diffusion `com.alexandre.rstfitness.DONNEES`.
+- Focus → montre : Focus envoie la diffusion `com.alexandre.rstfitness.VERS_MONTRE` (explicite, `setPackage("com.alexandre.rstfitness")`, avec ce paquet dans ses `<queries>` ; extras texte `appId` = `com.alexandre.focus` et `payload`, JSON de 8 Ko au plus), reçue par `RecepteurFocus` puis transmise à l'app `.rpk` du même identifiant. Montre déconnectée : seul le dernier message est gardé et part à la reconnexion.
+- Montre → Focus : RST Fitness envoie à Focus la diffusion explicite `com.alexandre.rstfitness.DE_MONTRE`, mêmes extras. Focus doit déclarer ce récepteur exporté dans son manifeste.
 - Breezy Weather envoie la météo avec l'action `nodomain.freeyourgadget.gadgetbridge.ACTION_GENERIC_WEATHER` : garder ce récepteur exporté et ce nom.
 
 ## Compiler

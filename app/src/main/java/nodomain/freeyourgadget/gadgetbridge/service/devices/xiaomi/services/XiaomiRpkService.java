@@ -16,6 +16,9 @@
     along with this program.  If not, see <https://www.gnu.org/licenses/>. */
 package nodomain.freeyourgadget.gadgetbridge.service.devices.xiaomi.services;
 
+import android.os.Handler;
+import android.os.Looper;
+
 import com.google.protobuf.ByteString;
 
 import org.slf4j.Logger;
@@ -32,9 +35,11 @@ import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 import com.alexandre.rstfitness.AppliMontre;
 import com.alexandre.rstfitness.AppsMontre;
+import com.alexandre.rstfitness.MessagesFocus;
 
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventAppInfo;
@@ -68,9 +73,12 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
     public static final int CMD_RPK_MESSAGE = 8;
 
     // Messages waiting for CMD_RPK_LAUNCHED, by rpk id, oldest first
-    private final Map<String, Queue<byte[]>> pendingMessages = new HashMap<>();
+    private final Map<String, Queue<byte[]>> pendingMessages = new ConcurrentHashMap<>();
     // Rpk ids to launch once the rpk list arrives
     private final Set<String> awaitingList = new HashSet<>();
+    // The band may not report CMD_RPK_LAUNCHED for an app that is already open
+    static final long LAUNCH_TIMEOUT_MILLIS = 5000L;
+    private Handler launchTimeout;
 
 
     // Not null if we're installing a firmware
@@ -89,6 +97,13 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
             case CMD_RPK_LAUNCHED:
                 onWearAppLaunched(cmd.getRpk().getRpkDel());
                 return;
+            case CMD_RPK_MESSAGE:
+                if (cmd.getRpk().hasRpkMessage()) {
+                    final RpkMessage message = cmd.getRpk().getRpkMessage();
+                    MessagesFocus.deMontre(message.getApp().getId(), message.getPayload().toByteArray());
+                    return;
+                }
+                break;
             case CMD_RPK_LIST:
                 handleRpkList(cmd.getRpk().getRpkList());
                 return;
@@ -117,6 +132,7 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
                 return;
         }
 
+        MessagesFocus.inconnue(cmd.getSubtype());
         LOG.warn("Unknown rpk command {}: {}", cmd.getSubtype(), GB.hexdump(cmd.toByteArray()));
     }
 
@@ -136,6 +152,10 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
             requestRpkList();
             return;
         }
+        if (MessagesFocus.concerne(appId) && MessagesFocus.ouverte()) {
+            sendPending(rpkRef(appId, shaMap.get(appId)), "app déjà ouverte");
+            return;
+        }
         launchWearApp(appId);
     }
 
@@ -143,6 +163,11 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
         LOG.debug("Launching {}", appId);
         // The official app sends the package of the app on the band as launch target; the band also accepts the rpk id
         getSupport().sendCommand("launch wear app " + appId, buildLaunchCommand(rpkRef(appId, shaMap.get(appId)), appId));
+        if (MessagesFocus.concerne(appId)) {
+            if (launchTimeout == null) launchTimeout = new Handler(Looper.getMainLooper());
+            launchTimeout.removeCallbacksAndMessages(null);
+            launchTimeout.postDelayed(() -> sendPending(rpkRef(appId, shaMap.get(appId)), "ouverture non confirmée"), LAUNCH_TIMEOUT_MILLIS);
+        }
     }
 
     private void launchAwaitingApps() {
@@ -152,12 +177,17 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
             } else {
                 LOG.warn("Rpk {} not installed, known: {}", appId, shaMap.keySet());
                 pendingMessages.remove(appId);
+                if (MessagesFocus.concerne(appId)) MessagesFocus.absente();
             }
         }
         awaitingList.clear();
     }
 
     private void onWearAppLaunched(final RpkInfoList app) {
+        sendPending(app, "app ouverte");
+    }
+
+    private void sendPending(final RpkInfoList app, final String detail) {
         final Queue<byte[]> payloads = pendingMessages.remove(app.getId());
         if (payloads == null) {
             LOG.debug("Wear app {} launched, no pending message", app.getId());
@@ -166,7 +196,10 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
         final RpkInfoList ref = rpkRef(app.getId(), app.getSha());
         for (final byte[] payload : payloads) {
             getSupport().sendCommand("wear app message " + app.getId(), buildMessageCommand(ref, payload));
+            if (MessagesFocus.concerne(app.getId())) MessagesFocus.envoye(payload, detail);
         }
+        // Focus stays reachable: ending the session could keep the watch app from answering
+        if (MessagesFocus.concerne(app.getId())) return;
         getSupport().sendCommand("wear app session end " + app.getId(), buildSessionEndCommand(ref));
     }
 
@@ -175,6 +208,7 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
         // Otherwise messages from before the disconnect would go out with the next one, possibly much later
         pendingMessages.clear();
         awaitingList.clear();
+        if (launchTimeout != null) launchTimeout.removeCallbacksAndMessages(null);
     }
 
     static RpkInfoList rpkRef(final String id, final ByteString sha) {
