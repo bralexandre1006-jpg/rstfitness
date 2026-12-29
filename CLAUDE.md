@@ -18,8 +18,8 @@ App Android personnelle pour la Redmi Watch 6, faite à partir de Gadgetbridge 2
 | Nom | RST Fitness |
 | Stack | Gadgetbridge (Java/Kotlin) + interface Kotlin/Jetpack Compose |
 | applicationId | `com.alexandre.rstfitness` (le `namespace` reste `nodomain.freeyourgadget.gadgetbridge`) |
-| Workflow | à définir |
-| Signature | à définir (clé unique, gardée en secrets GitHub Actions) |
+| Workflow | `.github/workflows/apk.yml` : à chaque push (hors `.md`), tests, APK signé, puis Release `v<versionName>` si elle n'existe pas encore (jamais remplacée) |
+| Signature | clé unique de l'utilisateur dans le secret GitHub `RST_CLE` (clé privée et certificat au format PEM), alias `rstfitness` |
 | Version | `versionCode` +1 à chaque APK distribué ; `versionName` 1.0, 1.1… |
 | Données | base SQLite et préférences privées de l'app ; cadrans ajoutés dans `files/cadrans` |
 

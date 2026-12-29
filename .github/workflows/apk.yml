@@ -1,0 +1,63 @@
+name: Construire l'APK
+
+on:
+  push:
+    branches: [main, 'claude/**']
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 9.9.3
+      - name: Outils Android
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" "build-tools;37.0.0" > /dev/null
+      - name: Préparer la clé
+        env:
+          RST_CLE: ${{ secrets.RST_CLE }}
+        run: |
+          test -n "$RST_CLE" || { echo "::error::Il manque le secret RST_CLE"; exit 1; }
+          export RST_KEYSTORE_PASSWORD=$(openssl rand -hex 24)
+          echo "::add-mask::$RST_KEYSTORE_PASSWORD"
+          umask 077
+          printf '%s\n' "$RST_CLE" > "$RUNNER_TEMP/rst.pem"
+          openssl pkcs12 -export -in "$RUNNER_TEMP/rst.pem" -name rstfitness -out "$RUNNER_TEMP/rst.p12" -passout env:RST_KEYSTORE_PASSWORD
+          echo "RST_KEYSTORE=$RUNNER_TEMP/rst.p12" >> "$GITHUB_ENV"
+          echo "RST_KEYSTORE_PASSWORD=$RST_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+      - name: Tests
+        run: gradle :app:testMainlineDebugUnitTest --tests 'com.alexandre.rstfitness.*'
+      - name: Compiler
+        run: gradle :app:assembleMainlineRelease
+      - name: Vérifier la signature
+        run: |
+          mv app/build/outputs/apk/mainline/release/*.apk RST-Fitness.apk
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs RST-Fitness.apk
+      - name: Effacer la clé
+        if: always()
+        run: rm -f "$RUNNER_TEMP/rst.p12" "$RUNNER_TEMP/rst.pem"
+      - name: Publier la version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          nom=$("$ANDROID_HOME/build-tools/37.0.0/aapt2" dump badging RST-Fitness.apk | sed -n "s/^package:.*versionName='\([^']*\)'.*/\1/p")
+          if gh release view "v$nom" > /dev/null 2>&1; then
+            echo "::warning::La version $nom est déjà publiée : augmente versionCode et versionName pour en publier une nouvelle."
+            exit 0
+          fi
+          gh release create "v$nom" RST-Fitness.apk --target "$GITHUB_SHA" --title "RST Fitness $nom" --notes "APK pour Android 7 et plus, montre Redmi Watch 6."
