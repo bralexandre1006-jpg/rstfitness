@@ -1,6 +1,15 @@
 package com.alexandre.rstfitness
 
 import android.provider.Settings
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.launch
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -105,7 +114,7 @@ fun BarreJour(m: Modele, accent: Color, calendrier: () -> Unit) = Row(
 }
 
 @Composable
-fun Feuille(ouverte: Boolean, fermer: () -> Unit, contenu: @Composable ColumnScope.() -> Unit) {
+fun Feuille(ouverte: Boolean, fermer: () -> Unit, croix: Boolean = false, contenu: @Composable ColumnScope.() -> Unit) {
     val etat = remember { MutableTransitionState(false) }
     etat.targetState = ouverte
     if (!etat.currentState && !etat.targetState) return
@@ -117,14 +126,28 @@ fun Feuille(ouverte: Boolean, fermer: () -> Unit, contenu: @Composable ColumnSco
                 Box(Modifier.fillMaxSize().background(Color(0xB3050508)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Fermer", onClick = fermer))
             }
             AnimatedVisibility(
-                etat, Modifier.align(Alignment.BottomCenter),
+                etat, Modifier.align(Alignment.BottomCenter).statusBarsPadding().padding(top = 56.dp),
                 enter = slideInVertically(tween(450, easing = Doucement)) { it }, exit = slideOutVertically(tween(280)) { it },
             ) {
+                val glisse = remember { Animatable(0f) }
+                val portee = rememberCoroutineScope()
+                val seuil = with(LocalDensity.current) { 90.dp.toPx() }
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(Teinte.carte)
-                        .clickable(remember { MutableInteractionSource() }, null) {}.navigationBarsPadding().padding(16.dp, 18.dp),
-                    content = contenu,
-                )
+                    Modifier.graphicsLayer { translationY = glisse.value }
+                        .fillMaxWidth().clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(Teinte.carte)
+                        .clickable(remember { MutableInteractionSource() }, null) {}.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 18.dp),
+                ) {
+                    Box(
+                        Modifier.fillMaxWidth().height(if (croix) 60.dp else 28.dp).draggable(
+                            rememberDraggableState { d -> portee.launch { glisse.snapTo((glisse.value + d).coerceAtLeast(0f)) } }, Orientation.Vertical,
+                            onDragStopped = { v -> if (glisse.value > seuil || v > 1500f) fermer() else portee.launch { glisse.animateTo(0f) } },
+                        ),
+                    ) {
+                        Box(Modifier.align(Alignment.TopCenter).padding(top = 10.dp).size(40.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0xFF4A4A55)))
+                        if (croix) BoutonIcone(Dessin.croix, "Fermer", Modifier.align(Alignment.CenterEnd).size(44.dp), fond = Teinte.carte2, action = fermer)
+                    }
+                    contenu()
+                }
             }
         }
     }

@@ -123,6 +123,7 @@ object Dessin {
     const val gauche = "M15 5l-7 7 7 7"
     const val droite = "M9 5l7 7-7 7"
     const val plus = "M12 5v14M5 12h14"
+    const val croix = "M6 6l12 12M18 6L6 18"
     const val poubelle = "M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"
     const val masquer = "M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6zM12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM4.500 4.500l15 15"
     const val applis = "M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"

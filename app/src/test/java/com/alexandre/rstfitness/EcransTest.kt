@@ -131,6 +131,20 @@ class EcransTest : TestBase() {
         attendre(1500)
     }
 
+    private fun hautDuPanneau(i: Bitmap): Float = (0 until i.height).first { i.getPixel(i.width / 2, it) == android.graphics.Color.rgb(0x4A, 0x4A, 0x55) } - 10 * 3f
+
+    private fun glisser(vue: android.view.View, x: Float, y: Float, de: Float) {
+        val t = android.os.SystemClock.uptimeMillis()
+        fun geste(a: Int, py: Float) {
+            val e = android.view.MotionEvent.obtain(t, android.os.SystemClock.uptimeMillis(), a, x, py, 0)
+            vue.dispatchTouchEvent(e); e.recycle(); attendre(100)
+        }
+        geste(android.view.MotionEvent.ACTION_DOWN, y)
+        for (i in 1..10) geste(android.view.MotionEvent.ACTION_MOVE, y + de * i / 10)
+        geste(android.view.MotionEvent.ACTION_MOVE, y + de)
+        geste(android.view.MotionEvent.ACTION_UP, y + de)
+    }
+
     private fun toucher(vue: android.view.View, x: Float, y: Float) {
         val t = android.os.SystemClock.uptimeMillis()
         for (a in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
@@ -303,7 +317,28 @@ class EcransTest : TestBase() {
         AppsMontre.envoyee(true); AppsMontre.installee(); attendre(500)
         toucher(applis.window!!.decorView, vue.width - 46 * 3f, vue.height - (20 + 18 + 52 + 14 + 22 + 14 + 30) * 3f); attendre(800)
         image(applis.window!!, "applis-fin"); attendre(300); image(applis.window!!, "applis-fin")
+        assertTrue(applis.isShowing)
         applis.onBackPressed(); attendre(1000)
+        AppsMontre.recu(List(30) { AppliMontre("com.essai.$it", "Appli $it") })
+        val roue = vue.width - 40 * 3f
+        toucher(vue, roue, 93 * 3f); attendre(1500)
+        toucher(org.robolectric.shadows.ShadowDialog.getLatestDialog().window!!.decorView, vue.width / 2f, vue.height - (20 + 18 + 60 + 10 + 30) * 3f); attendre(1500)
+        val pleine = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        image(pleine.window!!, "applis-pleine"); attendre(300); image(pleine.window!!, "applis-pleine")
+        toucher(pleine.window!!.decorView, vue.width / 2f, 20 * 3f); attendre(1500)
+        assertTrue("toucher au-dessus ferme un panneau plein", !pleine.isShowing)
+        toucher(vue, roue, 93 * 3f); attendre(1500)
+        val encore = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertTrue(encore.isShowing)
+        val haut = hautDuPanneau(image(encore.window!!, "reglages-croix").let { attendre(300); image(encore.window!!, "reglages-croix") })
+        toucher(encore.window!!.decorView, vue.width - 38 * 3f, haut + 30 * 3f); attendre(1500)
+        assertTrue("la croix ferme", !encore.isShowing)
+        toucher(vue, roue, 93 * 3f); attendre(1500)
+        val tiree = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        glisser(tiree.window!!.decorView, vue.width / 2f, haut + 30 * 3f, 40 * 3f); attendre(1500)
+        assertTrue("un petit glissement ne ferme pas", tiree.isShowing)
+        glisser(tiree.window!!.decorView, vue.width / 2f, haut + 30 * 3f, 200 * 3f); attendre(1500)
+        assertTrue("glisser vers le bas ferme", !tiree.isShowing)
         val y = vue.height - 50 * 3f
         toucher(vue, vue.width / 2f, y); attendre(2500); image(ecran.get().window, "sommeil"); defiler(vue); image(ecran.get().window, "sommeil-bas")
         repeat(3) { remonter(vue) }

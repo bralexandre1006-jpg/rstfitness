@@ -98,7 +98,7 @@ fun PageCadrans(
         }
         Trio(m, aller)
     }
-    Feuille(ouvert, { ouvert = false }) {
+    Feuille(ouvert, { ouvert = false }, croix = true) {
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
             if (m.montre.lien != Lien.Absente) {
                 Liens(liaisons.telephone)
@@ -132,7 +132,7 @@ private fun FeuilleApplis(m: Modele, ouverte: Boolean, fermer: () -> Unit) {
     val lanceur = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) m.installerAppli(uri) { erreur = it } }
     val liste by AppsMontre.liste.collectAsStateWithLifecycle()
     val pose by AppsMontre.pose.collectAsStateWithLifecycle()
-    Feuille(ouverte, fermer) {
+    Feuille(ouverte, fermer, croix = true) {
         Texte("Applis de la montre", taille = 22, gras = 800, serre = -.02f)
         Column(Modifier.padding(vertical = 14.dp).weight(1f, false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
             val applis = liste
