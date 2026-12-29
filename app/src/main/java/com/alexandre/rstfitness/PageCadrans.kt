@@ -82,6 +82,7 @@ fun PageCadrans(
     relier: () -> Unit, reglages: () -> Unit, autorisations: () -> Unit,
 ) {
     val cadrans by m.cadrans.collectAsStateWithLifecycle()
+    val masques by CadransMontre.masques.collectAsStateWithLifecycle()
     var ouvert by rememberSaveable { mutableStateOf(false) }
     if (m.montre.lien == Lien.Absente) Page(marges) {
         Entete(m.montre) { ouvert = true }
@@ -102,6 +103,10 @@ fun PageCadrans(
                 Liens(liaisons.telephone)
                 Applis(liaisons)
             }
+            if (masques.isNotEmpty()) BoutonPlein(
+                if (masques.size == 1) "Réafficher le cadran masqué" else "Réafficher les ${masques.size} cadrans masqués",
+                Modifier.padding(bottom = 10.dp).fillMaxWidth(), Teinte.carte2, Color.White, m::reafficher,
+            )
             Row(
                 Modifier.fillMaxWidth().appui(action = reglages).clip(RoundedCornerShape(20.dp)).background(Teinte.carte2).padding(18.dp),
                 Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
@@ -258,6 +263,8 @@ private fun ColumnScope.Carrousel(m: Modele, liste: List<Cadran>) {
         BoutonEnvoi(cadran, enCours, avance, Modifier.weight(1f)) { m.mettre(cadran) }
         if (cadran.fichier != null || cadran.supprimable) {
             BoutonIcone(Dessin.poubelle, "Supprimer ce cadran", Modifier.size(56.dp), Teinte.alerte, actif = enCours == null) { aSupprimer = cadran }
+        } else {
+            BoutonIcone(Dessin.masquer, "Masquer ce cadran", Modifier.size(56.dp), Teinte.doux, actif = enCours == null) { m.masquer(cadran) }
         }
         BoutonIcone(Dessin.plus, "Ajouter un cadran", Modifier.size(56.dp), Teinte.citron, actif = enCours == null, action = choisir)
     }

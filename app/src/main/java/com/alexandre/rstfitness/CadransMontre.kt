@@ -25,13 +25,21 @@ sealed interface Envoi {
 /** État des cadrans de la montre, alimenté par XiaomiWatchfaceService. */
 object CadransMontre {
     private const val CLE = "cadrans"
+    private const val CLE_MASQUES = "cadrans_masques"
 
     val liste = MutableStateFlow<List<CadranMontre>?>(null)
     val envoi = MutableStateFlow<Envoi?>(null)
+    val masques = MutableStateFlow<Set<String>>(emptySet())
 
     private fun prefs(contexte: Context) = contexte.getSharedPreferences("rst", Context.MODE_PRIVATE)
 
+    fun masquer(contexte: Context, ids: Set<String>) {
+        masques.value = ids
+        prefs(contexte).edit { putStringSet(CLE_MASQUES, ids) }
+    }
+
     fun charger(contexte: Context) {
+        masques.value = prefs(contexte).getStringSet(CLE_MASQUES, null).orEmpty().toSet()
         if (liste.value != null) return
         val texte = prefs(contexte).getString(CLE, null) ?: return
         liste.value = runCatching {

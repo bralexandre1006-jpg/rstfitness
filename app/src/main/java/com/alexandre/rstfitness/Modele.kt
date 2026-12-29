@@ -67,7 +67,7 @@ class Modele(app: Application) : AndroidViewModel(app) {
     private val stock = CadransPerso(app)
     private val persos = MutableStateFlow<List<CadranPerso>?>(null)
 
-    val cadrans = combine(persos, CadransMontre.liste) { a, b -> if (a == null) null else reunir(a, b.orEmpty()) }
+    val cadrans = combine(persos, CadransMontre.liste, CadransMontre.masques) { a, b, c -> if (a == null) null else reunir(a, b.orEmpty(), c) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val envoi = CadransMontre.envoi
 
@@ -227,10 +227,10 @@ class Modele(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun reunir(persos: List<CadranPerso>, montre: List<CadranMontre>): List<Cadran> {
+    private fun reunir(persos: List<CadranPerso>, montre: List<CadranMontre>, masques: Set<String>): List<Cadran> {
         val parId = persos.associateBy { it.id }
         val ids = montre.map { it.id }.toSet()
-        return montre.map { m ->
+        return montre.filter { it.actif || it.id !in masques }.map { m ->
             val p = parId[m.id]
             Cadran(m.id, m.nom.ifBlank { p?.nom ?: "Cadran ${m.id}" }, p?.fichier, p?.apercu ?: stock.apercuFourni(m.id), true, m.actif, m.supprimable)
         } + persos.filter { it.id !in ids }.map { Cadran(it.id, it.nom, it.fichier, it.apercu ?: stock.apercuFourni(it.id), false, false, false) }
@@ -282,6 +282,15 @@ class Modele(app: Application) : AndroidViewModel(app) {
             CadransMontre.envoi.value = null
         }
     }
+
+    /** Pour les cadrans que la montre refuse de supprimer : ils y restent, l'app ne les montre plus. */
+    fun masquer(c: Cadran) {
+        if (c.actif) { message = "Choisis d'abord un autre cadran sur ta montre."; return }
+        CadransMontre.masquer(getApplication(), CadransMontre.masques.value + c.id)
+        message = "${c.nom} est masqué. Tu peux le réafficher depuis la roue crantée."
+    }
+
+    fun reafficher() = CadransMontre.masquer(getApplication(), emptySet())
 
     fun supprimer(c: Cadran) {
         if (c.surMontre && c.supprimable) {
