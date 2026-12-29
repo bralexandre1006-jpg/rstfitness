@@ -152,21 +152,25 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
             requestRpkList();
             return;
         }
-        if (MessagesFocus.concerne(appId) && MessagesFocus.ouverte()) {
-            sendPending(rpkRef(appId, shaMap.get(appId)), "app déjà ouverte");
-            return;
-        }
         launchWearApp(appId);
     }
 
     private void launchWearApp(final String appId) {
+        if (MessagesFocus.concerne(appId) && MessagesFocus.ouverte()) {
+            sendPending(rpkRef(appId, shaMap.get(appId)), "app déjà ouverte");
+            return;
+        }
         LOG.debug("Launching {}", appId);
         // The official app sends the package of the app on the band as launch target; the band also accepts the rpk id
         getSupport().sendCommand("launch wear app " + appId, buildLaunchCommand(rpkRef(appId, shaMap.get(appId)), appId));
         if (MessagesFocus.concerne(appId)) {
             if (launchTimeout == null) launchTimeout = new Handler(Looper.getMainLooper());
             launchTimeout.removeCallbacksAndMessages(null);
-            launchTimeout.postDelayed(() -> sendPending(rpkRef(appId, shaMap.get(appId)), "ouverture non confirmée"), LAUNCH_TIMEOUT_MILLIS);
+            launchTimeout.postDelayed(() -> {
+                if (!pendingMessages.containsKey(appId)) return;
+                MessagesFocus.lancee();
+                sendPending(rpkRef(appId, shaMap.get(appId)), "ouverture non confirmée");
+            }, LAUNCH_TIMEOUT_MILLIS);
         }
     }
 
@@ -184,6 +188,7 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
     }
 
     private void onWearAppLaunched(final RpkInfoList app) {
+        if (MessagesFocus.concerne(app.getId())) MessagesFocus.lancee();
         sendPending(app, "app ouverte");
     }
 

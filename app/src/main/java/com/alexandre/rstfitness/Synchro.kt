@@ -81,7 +81,7 @@ class Synchro : BroadcastReceiver() {
             }
             programmer(contexte)
             VeilleConnexion.demarrer(contexte)
-            MessagesFocus.demarrer(contexte)
+            MessagesFocus.charger()
         }
     }
 }

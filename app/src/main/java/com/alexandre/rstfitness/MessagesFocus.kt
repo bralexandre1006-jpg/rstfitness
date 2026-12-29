@@ -3,14 +3,11 @@ package com.alexandre.rstfitness
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.os.SystemClock
 import androidx.core.content.edit
-import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.XiaomiCoordinator
-import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import org.slf4j.LoggerFactory
 import java.time.LocalTime
 
@@ -22,26 +19,19 @@ object MessagesFocus {
     const val VERS_MONTRE = "com.alexandre.rstfitness.VERS_MONTRE"
     const val DE_MONTRE = "com.alexandre.rstfitness.DE_MONTRE"
     const val TAILLE_MAX = 8 * 1024
-    private const val OUVERTE = 10_000L
-    private const val ATTENTE = "focus_attente"
+    private const val OUVERTE = 5 * 60_000L
     private val journal = LoggerFactory.getLogger(MessagesFocus::class.java)
 
     val suivi = MutableStateFlow(SuiviFocus())
-    private var connectee = false
-    @Volatile private var entendue = 0L
+    @Volatile private var vue = 0L
 
     private val prefs get() = GBApplication.app().getSharedPreferences("rst", Context.MODE_PRIVATE)
     private fun montre() = GBApplication.app().deviceManagerInstance.devices.firstOrNull { it.deviceCoordinator is XiaomiCoordinator }
 
-    fun demarrer(contexte: Context) {
+    fun charger() {
         suivi.value = prefs.run { SuiviFocus(getString("focus_envoye", null), getString("focus_recu", null), getString("focus_inconnues", null)) }
-        LocalBroadcastManager.getInstance(contexte).registerReceiver(object : BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) {
-                val avant = connectee
-                connectee = montre()?.isInitialized == true
-                if (connectee && !avant) transmettre()
-            }
-        }, IntentFilter(GBDevice.ACTION_DEVICE_CHANGED))
+        // La 1.4 y gardait un message pour la reconnexion.
+        prefs.edit { remove("focus_attente") }
     }
 
     fun deFocus(appId: String?, payload: String?) {
@@ -51,30 +41,23 @@ object MessagesFocus {
             noterEnvoi("refusé, trop gros ($taille octets, maximum $TAILLE_MAX)", null)
             return
         }
-        prefs.edit { putString(ATTENTE, payload) }
-        if (montre()?.isInitialized == true) transmettre() else noterEnvoi("en attente de la montre", payload)
-    }
-
-    private fun transmettre() {
-        val payload = prefs.getString(ATTENTE, null) ?: return
-        val m = montre() ?: return
+        val m = montre()
+        if (m?.isInitialized != true) { noterEnvoi("abandonné, montre déconnectée", payload); return }
         GBApplication.app().deviceServiceInstance.forDevice(m).onSendWatchAppMessage(APP, payload.toByteArray())
     }
 
     @JvmStatic
     fun concerne(appId: String?) = appId == APP
 
-    /** L'app vient de parler : elle est ouverte. La relancer pour lui répondre pourrait la redémarrer. */
+    /** La montre ne signale pas la fermeture de l'app : au-delà de ce délai sans nouvelles, on la suppose fermée. */
     @JvmStatic
-    fun ouverte() = entendue != 0L && SystemClock.elapsedRealtime() - entendue < OUVERTE
+    fun ouverte() = vue != 0L && SystemClock.elapsedRealtime() - vue < OUVERTE
 
     @JvmStatic
-    fun envoye(payload: ByteArray, detail: String) {
-        val texte = String(payload)
-        // Un message plus récent a pu arriver entre-temps : lui reste à envoyer.
-        if (prefs.getString(ATTENTE, null) == texte) prefs.edit { remove(ATTENTE) }
-        noterEnvoi(detail, texte)
-    }
+    fun lancee() { vue = SystemClock.elapsedRealtime() }
+
+    @JvmStatic
+    fun envoye(payload: ByteArray, detail: String) = noterEnvoi(detail, String(payload))
 
     @JvmStatic
     fun absente() = noterEnvoi("app Focus absente de la montre", null)
@@ -82,7 +65,7 @@ object MessagesFocus {
     @JvmStatic
     fun deMontre(appId: String, payload: ByteArray) {
         if (appId != APP) { journal.debug("Message ignoré de l'app {}", appId); return }
-        entendue = SystemClock.elapsedRealtime()
+        lancee()
         val texte = String(payload)
         GBApplication.app().sendBroadcast(Intent(DE_MONTRE).setPackage(APP).putExtra("appId", appId).putExtra("payload", texte))
         noter { it.copy(recu = ligne("", texte)) }
