@@ -17,6 +17,7 @@ import nodomain.freeyourgadget.gadgetbridge.entities.XiaomiSleepTimeSample
 import nodomain.freeyourgadget.gadgetbridge.externalevents.AutoStartReceiver
 import nodomain.freeyourgadget.gadgetbridge.externalevents.BluetoothStateChangeReceiver
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceService
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
 import nodomain.freeyourgadget.gadgetbridge.test.TestBase
@@ -196,6 +197,20 @@ class EcransTest : TestBase() {
         assertTrue(t.acces && !t.notifications)
         t.envoyer(true)
         assertTrue(t.notifications)
+    }
+
+    @Test
+    fun releveToutesLesCinqMinutes() {
+        val prefs = GBApplication.getPrefs().preferences
+        prefs.edit().putBoolean("rst_pret", true).putString(GBPrefs.PREF_AUTO_FETCH_INTERVAL_LIMIT, "10").commit()
+        Synchro.preparer(context)
+        assertEquals("3", prefs.getString(GBPrefs.PREF_AUTO_FETCH_INTERVAL_LIMIT, null))
+        val alarme = shadowOf(context.getSystemService(android.app.AlarmManager::class.java)).scheduledAlarms
+            .single { shadowOf(it.operation).savedIntent.component?.className == Synchro::class.java.name }
+        assertEquals(300_000.0, (alarme.triggerAtMs - android.os.SystemClock.elapsedRealtime()).toDouble(), 2_000.0)
+        prefs.edit().putString(GBPrefs.PREF_AUTO_FETCH_INTERVAL_LIMIT, "30").commit()
+        Synchro.preparer(context)
+        assertEquals("30", prefs.getString(GBPrefs.PREF_AUTO_FETCH_INTERVAL_LIMIT, null))
     }
 
     @Test

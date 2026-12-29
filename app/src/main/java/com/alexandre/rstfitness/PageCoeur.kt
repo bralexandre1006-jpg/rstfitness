@@ -94,7 +94,7 @@ fun PageCoeur(m: Modele, marges: PaddingValues, visible: Boolean, calendrier: ()
     if (c == null || c.vide) {
         if (c != null || m.montre.lien == Lien.Absente) Vide(
             if (m.montre.lien == Lien.Absente) "Aucune montre reliée" else "Aucune mesure ce jour-là",
-            if (m.montre.lien == Lien.Absente) "Relie ta montre depuis la page Cadrans." else "Les mesures arrivent à chaque synchro, environ toutes les 15 minutes.",
+            if (m.montre.lien == Lien.Absente) "Relie ta montre depuis la page Cadrans." else "Les mesures arrivent à chaque synchro, environ toutes les 5 minutes.",
         )
         return@PageFixe
     }

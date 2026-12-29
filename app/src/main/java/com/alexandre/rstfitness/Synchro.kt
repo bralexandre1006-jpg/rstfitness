@@ -7,6 +7,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -19,7 +20,7 @@ import nodomain.freeyourgadget.gadgetbridge.service.receivers.GBAutoFetchReceive
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
 import org.slf4j.LoggerFactory
 
-/** Relève la montre toutes les 15 minutes environ, écran éteint compris, et relance la connexion si elle est tombée. */
+/** Relève la montre toutes les 5 minutes environ, écran éteint compris, et relance la connexion si elle est tombée. */
 class Synchro : BroadcastReceiver() {
     override fun onReceive(contexte: Context, intent: Intent) {
         programmer(contexte)
@@ -28,7 +29,8 @@ class Synchro : BroadcastReceiver() {
 
     companion object {
         private val journal = LoggerFactory.getLogger(Synchro::class.java)
-        private const val INTERVALLE = 15 * 60 * 1000L
+        private const val INTERVALLE = 5 * 60 * 1000L
+        private const val ECART_MIN = "3"
 
         @JvmStatic
         fun programmer(contexte: Context) {
@@ -37,7 +39,13 @@ class Synchro : BroadcastReceiver() {
                 contexte, 1515, Intent(contexte, Synchro::class.java),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            alarmes.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + INTERVALLE, suite)
+            val quand = SystemClock.elapsedRealtime() + INTERVALLE
+            // Téléphone en veille, Android limite les alarmes approximatives à environ 7 par heure ; les exactes passent.
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmes.canScheduleExactAlarms()) {
+                alarmes.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, quand, suite)
+            } else {
+                alarmes.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, quand, suite)
+            }
         }
 
         fun lancer(contexte: Context) {
@@ -62,8 +70,12 @@ class Synchro : BroadcastReceiver() {
                 putBoolean(GBPrefs.PREF_AUTO_FETCH_ENABLED, true)
                 putBoolean(GBPrefs.AUTO_CONNECT_BLUETOOTH, true)
                 putBoolean("notifications_generic_whenscreenon", true)
-                putString(GBPrefs.PREF_AUTO_FETCH_INTERVAL_LIMIT, "10")
+                putString(GBPrefs.PREF_AUTO_FETCH_INTERVAL_LIMIT, ECART_MIN)
                 putString("pref_key_theme", contexte.getString(nodomain.freeyourgadget.gadgetbridge.R.string.pref_theme_value_dark))
+            }
+            // Réglage posé par les versions 1.0 et 1.1, trop long pour une relève toutes les 5 minutes.
+            else if (prefs.getString(GBPrefs.PREF_AUTO_FETCH_INTERVAL_LIMIT, null) == "10") prefs.edit {
+                putString(GBPrefs.PREF_AUTO_FETCH_INTERVAL_LIMIT, ECART_MIN)
             }
             programmer(contexte)
             VeilleConnexion.demarrer(contexte)
