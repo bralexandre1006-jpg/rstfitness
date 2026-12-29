@@ -79,8 +79,8 @@ android {
         manifestPlaceholders["oauthRedirectScheme"] = "com.alexandre.rstfitness"
         applicationId = "com.alexandre.rstfitness"
         // Note: always bump BOTH versionCode and versionName!
-        versionName = "1.5"
-        versionCode = 6
+        versionName = "1.6"
+        versionCode = 7
         buildConfigField("boolean", "INTERNET_ACCESS", "false")
     }
 

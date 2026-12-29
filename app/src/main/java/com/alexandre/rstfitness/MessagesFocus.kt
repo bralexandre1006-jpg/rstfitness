@@ -10,8 +10,9 @@ import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.XiaomiCoordinator
 import org.slf4j.LoggerFactory
 import java.time.LocalTime
+import java.time.format.DateTimeFormatter
 
-data class SuiviFocus(val envoye: String? = null, val recu: String? = null, val inconnues: String? = null)
+data class SuiviFocus(val envoye: String? = null, val recu: String? = null, val inconnues: String? = null, val demande: String? = null)
 
 /** Messages entre l'app Focus du téléphone et l'app Focus de la montre (.rpk), de même identifiant. */
 object MessagesFocus {
@@ -29,10 +30,13 @@ object MessagesFocus {
     private fun montre() = GBApplication.app().deviceManagerInstance.devices.firstOrNull { it.deviceCoordinator is XiaomiCoordinator }
 
     fun charger() {
-        suivi.value = prefs.run { SuiviFocus(getString("focus_envoye", null), getString("focus_recu", null), getString("focus_inconnues", null)) }
+        suivi.value = prefs.run { SuiviFocus(getString("focus_envoye", null), getString("focus_recu", null), inconnuesUtiles(getString("focus_inconnues", null)), getString("focus_demande", null)) }
         // La 1.4 y gardait un message pour la reconnexion.
         prefs.edit { remove("focus_attente") }
     }
+
+    /** La 1.5 comptait la commande 9 comme inconnue. */
+    private fun inconnuesUtiles(texte: String?) = texte?.takeUnless { "9" in it.substringBefore(" (").split(", ") }
 
     fun deFocus(appId: String?, payload: String?) {
         if (appId != APP || payload.isNullOrEmpty()) return
@@ -58,6 +62,15 @@ object MessagesFocus {
 
     @JvmStatic
     fun envoye(payload: ByteArray, detail: String) = noterEnvoi(detail, String(payload))
+
+    /** La montre demande si l'app du téléphone est là. */
+    @JvmStatic
+    fun demandee() = noter { it.copy(demande = "${seconde()}, sans réponse") }
+
+    @JvmStatic
+    fun repondue() = noter { it.copy(demande = "${it.demande?.substringBefore(",")}, réponse à ${seconde()}") }
+
+    private fun seconde() = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
 
     @JvmStatic
     fun absente() = noterEnvoi("app Focus absente de la montre", null)
@@ -86,7 +99,7 @@ object MessagesFocus {
     private fun noter(suite: (SuiviFocus) -> SuiviFocus) {
         val s = suite(suivi.value)
         suivi.value = s
-        prefs.edit { putString("focus_envoye", s.envoye); putString("focus_recu", s.recu); putString("focus_inconnues", s.inconnues) }
+        prefs.edit { putString("focus_envoye", s.envoye); putString("focus_recu", s.recu); putString("focus_inconnues", s.inconnues); putString("focus_demande", s.demande) }
     }
 }
 

@@ -496,7 +496,7 @@ private fun Applis(l: Liaisons) = Column(Modifier.padding(bottom = 12.dp)) {
     Appli("Breezy Weather", l.texteMeteo, Dessin.nuage, Color(0xFFFFC24A), l.meteo, l::basculerMeteo)
     val s by MessagesFocus.suivi.collectAsStateWithLifecycle()
     Texte("App Focus sur la montre", Modifier.padding(top = 18.dp), 15, 800)
-    Texte("Envoyé : ${s.envoye ?: "rien"}\nReçu : ${s.recu ?: "rien"}\nCommandes inconnues : ${s.inconnues ?: "aucune"}", Modifier.padding(top = 2.dp), 13, couleur = Teinte.doux)
+    Texte("Envoyé : ${s.envoye ?: "rien"}\nReçu : ${s.recu ?: "rien"}\nDemande de la montre : ${s.demande ?: "aucune"}\nCommandes inconnues : ${s.inconnues ?: "aucune"}", Modifier.padding(top = 2.dp), 13, couleur = Teinte.doux)
 }
 
 @Composable

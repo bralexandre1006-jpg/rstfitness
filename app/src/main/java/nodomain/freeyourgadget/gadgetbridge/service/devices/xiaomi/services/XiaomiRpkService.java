@@ -68,9 +68,12 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
     public static final int CMD_RPK_INSTALL = 1;
     public static final int CMD_RPK_INSTALLED = 2;
     public static final int CMD_RPK_LAUNCH = 4;
+    // Actually REQUEST_PHONE_APP_STATUS: the watch app asks whether its phone app is there
     public static final int CMD_RPK_LAUNCHED = 6;
+    // Actually SYNC_PHONE_APP_STATUS, with unknown2 = 1 for connected; the watch opens its interconnect on it
     public static final int CMD_RPK_SESSION_END = 7;
     public static final int CMD_RPK_MESSAGE = 8;
+    public static final int CMD_RPK_MESSAGE_FROM_WATCH = 9;
 
     // Messages waiting for CMD_RPK_LAUNCHED, by rpk id, oldest first
     private final Map<String, Queue<byte[]>> pendingMessages = new ConcurrentHashMap<>();
@@ -98,6 +101,7 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
                 onWearAppLaunched(cmd.getRpk().getRpkDel());
                 return;
             case CMD_RPK_MESSAGE:
+            case CMD_RPK_MESSAGE_FROM_WATCH:
                 if (cmd.getRpk().hasRpkMessage()) {
                     final RpkMessage message = cmd.getRpk().getRpkMessage();
                     MessagesFocus.deMontre(message.getApp().getId(), message.getPayload().toByteArray());
@@ -157,7 +161,7 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
 
     private void launchWearApp(final String appId) {
         if (MessagesFocus.concerne(appId) && MessagesFocus.ouverte()) {
-            sendPending(rpkRef(appId, shaMap.get(appId)), "app déjà ouverte");
+            sendPendingWithStatus(rpkRef(appId, shaMap.get(appId)), "app déjà ouverte");
             return;
         }
         LOG.debug("Launching {}", appId);
@@ -169,7 +173,7 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
             launchTimeout.postDelayed(() -> {
                 if (!pendingMessages.containsKey(appId)) return;
                 MessagesFocus.lancee();
-                sendPending(rpkRef(appId, shaMap.get(appId)), "ouverture non confirmée");
+                sendPendingWithStatus(rpkRef(appId, shaMap.get(appId)), "ouverture non confirmée");
             }, LAUNCH_TIMEOUT_MILLIS);
         }
     }
@@ -188,8 +192,23 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
     }
 
     private void onWearAppLaunched(final RpkInfoList app) {
-        if (MessagesFocus.concerne(app.getId())) MessagesFocus.lancee();
+        if (MessagesFocus.concerne(app.getId())) {
+            MessagesFocus.lancee();
+            MessagesFocus.demandee();
+            sendPhoneAppConnected(app);
+            MessagesFocus.repondue();
+        }
         sendPending(app, "app ouverte");
+    }
+
+    private void sendPhoneAppConnected(final RpkInfoList app) {
+        getSupport().sendCommand("phone app connected " + app.getId(), buildSessionEndCommand(rpkRef(app.getId(), app.getSha())));
+    }
+
+    private void sendPendingWithStatus(final RpkInfoList app, final String detail) {
+        if (!pendingMessages.containsKey(app.getId())) return;
+        sendPhoneAppConnected(app);
+        sendPending(app, detail);
     }
 
     private void sendPending(final RpkInfoList app, final String detail) {
@@ -203,7 +222,7 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
             getSupport().sendCommand("wear app message " + app.getId(), buildMessageCommand(ref, payload));
             if (MessagesFocus.concerne(app.getId())) MessagesFocus.envoye(payload, detail);
         }
-        // Focus stays reachable: ending the session could keep the watch app from answering
+        // Focus was told the phone app is connected before the messages
         if (MessagesFocus.concerne(app.getId())) return;
         getSupport().sendCommand("wear app session end " + app.getId(), buildSessionEndCommand(ref));
     }

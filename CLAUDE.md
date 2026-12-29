@@ -34,6 +34,7 @@ App Android personnelle pour la Redmi Watch 6, faite à partir de Gadgetbridge 2
 - Focus (`com.alexandre.focus`) lit les pas dans Santé Connect. Après chaque envoi, RST Fitness lui adresse la diffusion `com.alexandre.rstfitness.DONNEES`.
 - Focus → montre : Focus envoie la diffusion `com.alexandre.rstfitness.VERS_MONTRE` (explicite, `setPackage("com.alexandre.rstfitness")`, avec ce paquet dans ses `<queries>` ; extras texte `appId` = `com.alexandre.focus` et `payload`, JSON de 8 Ko au plus), reçue par `RecepteurFocus` puis transmise à l'app `.rpk` du même identifiant. Montre déconnectée : le message est abandonné, l'app de la montre redemande. App de la montre vue ouverte depuis moins de 5 min : envoi sans la relancer.
 - Montre → Focus : RST Fitness envoie à Focus la diffusion explicite `com.alexandre.rstfitness.DE_MONTRE`, mêmes extras. Focus doit déclarer ce récepteur exporté dans son manifeste.
+- Protocole `.rpk` (type 20) : 6 = la montre demande si l'app du téléphone est là ; toujours répondre 7 (même `app`, `unknown2` = 1), sinon elle n'échange rien. 8 = message téléphone → montre, 9 = montre → téléphone.
 - Breezy Weather envoie la météo avec l'action `nodomain.freeyourgadget.gadgetbridge.ACTION_GENERIC_WEATHER` : garder ce récepteur exporté et ce nom.
 
 ## Compiler

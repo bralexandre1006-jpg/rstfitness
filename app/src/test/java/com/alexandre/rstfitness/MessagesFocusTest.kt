@@ -36,15 +36,16 @@ class MessagesFocusTest : TestBase() {
 
     private fun commande(sousType: Int, rpk: Rpk.Builder = Rpk.newBuilder()) =
         XiaomiProto.Command.newBuilder().setType(XiaomiRpkService.COMMAND_TYPE).setSubtype(sousType).setRpk(rpk).build()
-    private fun message(id: String, texte: String) = commande(8, Rpk.newBuilder().setRpkMessage(
+    private fun message(id: String, texte: String) = commande(9, Rpk.newBuilder().setRpkMessage(
         RpkMessage.newBuilder().setApp(RpkInfoList.newBuilder().setId(id)).setPayload(ByteString.copyFromUtf8(texte))))
     private fun support(): XiaomiSupport = Mockito.mock(XiaomiSupport::class.java).also {
         Mockito.`when`(it.watchfaceService).thenReturn(Mockito.mock(XiaomiWatchfaceService::class.java))
     }
-    private fun envoyees(s: XiaomiSupport): List<Int> {
+    private fun envoyees(s: XiaomiSupport) = commandes(s).map { it.subtype }
+    private fun commandes(s: XiaomiSupport): List<XiaomiProto.Command> {
         val c = ArgumentCaptor.forClass(XiaomiProto.Command::class.java)
         Mockito.verify(s, Mockito.atLeast(0)).sendCommand(Mockito.anyString(), c.capture())
-        return c.allValues.map { it.subtype }
+        return c.allValues
     }
 
     @Test
@@ -76,25 +77,44 @@ class MessagesFocusTest : TestBase() {
         service.sendWearAppMessage(MessagesFocus.APP, "a".toByteArray())
         assertEquals(listOf(4), envoyees(s))
         service.handleCommand(commande(6, Rpk.newBuilder().setRpkDel(info)))
-        assertEquals("sans fin de session", listOf(4, 8), envoyees(s))
+        assertEquals("réponse avant le message", listOf(4, 7, 8), envoyees(s))
         passe(6_000)
-        assertEquals("pas de double envoi", listOf(4, 8), envoyees(s))
+        assertEquals("pas de double envoi", listOf(4, 7, 8), envoyees(s))
 
         service.sendWearAppMessage(MessagesFocus.APP, "b".toByteArray())
-        assertEquals("app ouverte : pas de relance", listOf(4, 8, 8), envoyees(s))
+        assertEquals("app ouverte : pas de relance", listOf(4, 7, 8, 7, 8), envoyees(s))
 
         passe(400_000)
         service.sendWearAppMessage(MessagesFocus.APP, "c".toByteArray())
-        assertEquals(listOf(4, 8, 8, 4), envoyees(s))
+        assertEquals(listOf(4, 7, 8, 7, 8, 4), envoyees(s))
         passe(6_000)
-        assertEquals("envoi même sans confirmation d'ouverture", listOf(4, 8, 8, 4, 8), envoyees(s))
+        assertEquals("envoi même sans confirmation d'ouverture", listOf(4, 7, 8, 7, 8, 4, 7, 8), envoyees(s))
         service.sendWearAppMessage(MessagesFocus.APP, "d".toByteArray())
-        assertEquals("et pas de relance ensuite", listOf(4, 8, 8, 4, 8, 8), envoyees(s))
+        assertEquals("et pas de relance ensuite", listOf(4, 7, 8, 7, 8, 4, 7, 8, 7, 8), envoyees(s))
 
         passe(400_000)
         service.sendWearAppMessage(MessagesFocus.APP, "e".toByteArray())
         service.onDisconnect(); passe(6_000)
-        assertEquals("abandon à la coupure", listOf(4, 8, 8, 4, 8, 8, 4), envoyees(s))
+        assertEquals("abandon à la coupure", listOf(4, 7, 8, 7, 8, 4, 7, 8, 7, 8, 4), envoyees(s))
+    }
+
+    @Test
+    fun demandeDeLaMontre() {
+        val s = support()
+        val service = XiaomiRpkService(s)
+        val autre = RpkInfoList.newBuilder(info).setId("autre.app").build()
+        service.handleCommand(commande(6, Rpk.newBuilder().setRpkDel(autre)))
+        assertTrue(envoyees(s).isEmpty())
+
+        val sha = ByteString.copyFrom(ByteArray(20) { it.toByte() })
+        val demande = commande(6, Rpk.newBuilder().setRpkDel(RpkInfoList.newBuilder(info).setSha(sha)))
+        repeat(2) { service.handleCommand(demande) }
+        assertEquals("une réponse à chaque demande, sans message en attente", listOf(7, 7), envoyees(s))
+        val reponse = commandes(s).first().rpk.rpkSessionEnd
+        assertEquals(MessagesFocus.APP, reponse.app.id)
+        assertEquals(sha, reponse.app.sha)
+        assertEquals(1, reponse.unknown2)
+        assertTrue(MessagesFocus.suivi.value.demande!!.matches(Regex("\\d\\d:\\d\\d:\\d\\d, réponse à \\d\\d:\\d\\d:\\d\\d")))
     }
 
     @Test
@@ -111,10 +131,10 @@ class MessagesFocusTest : TestBase() {
         // Juste après une connexion, la liste des applis n'est pas encore connue.
         service.sendWearAppMessage(MessagesFocus.APP, "r".toByteArray())
         service.handleCommand(commande(XiaomiRpkService.CMD_RPK_LIST, Rpk.newBuilder().setRpkList(RpkList.newBuilder().addRpkInfo(info))))
-        assertEquals("réponse sans relancer l'app", listOf(8), envoyees(s))
+        assertEquals("réponse sans relancer l'app", listOf(7, 8), envoyees(s))
 
         assertNull(MessagesFocus.suivi.value.inconnues)
-        service.handleCommand(commande(5)); service.handleCommand(commande(9)); service.handleCommand(commande(5))
-        assertTrue(MessagesFocus.suivi.value.inconnues!!.startsWith("9, 5 ("))
+        service.handleCommand(commande(5)); service.handleCommand(commande(12)); service.handleCommand(commande(5))
+        assertTrue(MessagesFocus.suivi.value.inconnues!!.startsWith("12, 5 ("))
     }
 }
