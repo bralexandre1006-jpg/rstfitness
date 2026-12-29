@@ -212,6 +212,7 @@ public class GB {
 
     public static Notification createNotification(List<GBDevice> devices, Context context) {
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID_CONNECTION_STATUS);
+        builder.setColor(com.alexandre.rstfitness.Avis.COULEUR);
         if (devices.isEmpty()){
             builder.setContentTitle(context.getString(R.string.info_no_devices_connected))
                     .setSmallIcon(R.drawable.ic_notification_disconnected)
@@ -224,10 +225,8 @@ public class GB {
             }
         } else if(devices.size() == 1) {
             GBDevice device = devices.get(0);
-            String deviceName = device.getAliasOrName();
-            String text = device.getStateString(context);
-
-            text += buildDeviceBatteryString(context, device);
+            String deviceName = com.alexandre.rstfitness.Avis.nom(device);
+            String text = com.alexandre.rstfitness.Avis.etat(device);
 
             boolean connected = device.isInitialized();
             builder.setContentTitle(deviceName)
@@ -362,6 +361,7 @@ public class GB {
 
     public static Notification createNotification(CharSequence text, Context context) {
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, NOTIFICATION_CHANNEL_ID_CONNECTION_STATUS);
+        builder.setColor(com.alexandre.rstfitness.Avis.COULEUR);
         builder.setTicker(text)
                 .setContentText(text)
                 .setSmallIcon(R.drawable.ic_notification_disconnected)

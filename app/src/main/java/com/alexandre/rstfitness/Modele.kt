@@ -116,7 +116,7 @@ class Modele(app: Application) : AndroidViewModel(app) {
         val change = nouvelle?.address != appareil?.address
         appareil = nouvelle
         montre = if (nouvelle == null) Montre() else Montre(
-            nouvelle.aliasOrName,
+            Avis.nom(nouvelle),
             when {
                 nouvelle.isInitialized -> Lien.Connectee
                 nouvelle.state <= GBDevice.State.WAITING_FOR_SCAN -> Lien.Deconnectee

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Looper
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
+import nodomain.freeyourgadget.gadgetbridge.R
 import nodomain.freeyourgadget.gadgetbridge.database.DBHelper
 import nodomain.freeyourgadget.gadgetbridge.devices.XiaomiDailySummarySampleProvider
 import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.XiaomiSampleProvider
@@ -17,6 +18,7 @@ import nodomain.freeyourgadget.gadgetbridge.entities.XiaomiSleepTimeSample
 import nodomain.freeyourgadget.gadgetbridge.externalevents.AutoStartReceiver
 import nodomain.freeyourgadget.gadgetbridge.externalevents.BluetoothStateChangeReceiver
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.util.GB
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceService
 import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
@@ -197,6 +199,29 @@ class EcransTest : TestBase() {
         assertTrue(t.acces && !t.notifications)
         t.envoyer(true)
         assertTrue(t.notifications)
+    }
+
+    @Test
+    fun notificationPermanente() {
+        val m = GBDevice("00:00:00:00:00:66", "REDMI Watch 6 B46A", null, "", DeviceType.REDMIWATCH6)
+        m.state = GBDevice.State.INITIALIZED
+        m.setBatteryLevel(71, 0)
+        fun lire() = GB.createNotification(listOf(m), context).let { "${it.extras.getCharSequence("android.title")} / ${it.extras.getCharSequence("android.text")}" }
+        assertEquals("Redmi Watch 6 / Connectée · 71\u00A0%", lire())
+        m.state = GBDevice.State.AUTHENTICATING
+        assertEquals("Redmi Watch 6 / Connexion…", lire())
+        m.state = GBDevice.State.WAITING_FOR_RECONNECT
+        assertEquals("Redmi Watch 6 / Déconnectée", lire())
+        m.alias = "Ma montre"
+        assertTrue(lire().startsWith("Ma montre"))
+        val icones = listOf(R.drawable.ic_notification, R.drawable.ic_notification_disconnected, R.drawable.ic_notification_low_battery, R.drawable.ic_notification_full_battery)
+        val image = android.graphics.Bitmap.createBitmap(960, 300, android.graphics.Bitmap.Config.ARGB_8888)
+        val toile = android.graphics.Canvas(image).apply { drawColor(Avis.COULEUR) }
+        icones.forEachIndexed { i, id ->
+            context.getDrawable(id)!!.apply { setBounds(i * 240 + 20, 20, i * 240 + 220, 220); draw(toile) }
+            context.getDrawable(id)!!.apply { setBounds(i * 240 + 100, 240, i * 240 + 148, 288); draw(toile) }
+        }
+        java.io.File("build/captures").apply { mkdirs() }.resolve("icones.png").outputStream().use { image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     @Test
