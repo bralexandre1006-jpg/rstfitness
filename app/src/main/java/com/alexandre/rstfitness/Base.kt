@@ -125,6 +125,7 @@ object Dessin {
     const val plus = "M12 5v14M5 12h14"
     const val poubelle = "M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"
     const val masquer = "M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6zM12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM4.500 4.500l15 15"
+    const val applis = "M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"
     const val calendrier = "M7.5 5h9a4 4 0 0 1 4 4v7.500a4 4 0 0 1-4 4h-9a4 4 0 0 1-4-4V9a4 4 0 0 1 4-4zM3.500 10h17M8 2.500V6M16 2.500V6"
     const val pouls = "M4 12h4l2.500-7 4 14 2.500-7h3"
     const val nuage = "M7 18.500h9.500a4 4 0 0 0 .6-7.950 5.500 5.500 0 0 0-10.600-1A4.500 4.500 0 0 0 7 18.500z"

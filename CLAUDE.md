@@ -26,7 +26,7 @@ App Android personnelle pour la Redmi Watch 6, faite à partir de Gadgetbridge 2
 ## Où est quoi
 - `app/src/main/java/com/alexandre/rstfitness/` : tout ce qui est propre à RST Fitness.
   - `RstActivity` écran principal et onglets, `PageCadrans`, `PageSommeil`, `PageCoeur`, `Cadre` calendrier et panneaux, `Base` couleurs, police, boutons.
-  - `Modele` état des écrans, `Donnees` lecture de la base, `CadransMontre` cadrans de la montre et fichiers `.face`, `PasMontre` total du jour compté par la montre, `Synchro` relève toutes les 5 min, `Liaisons` Focus et Breezy Weather, `Telephone` notifications et connexion au démarrage.
+  - `Modele` état des écrans, `Donnees` lecture de la base, `CadransMontre` cadrans de la montre et fichiers `.face`, `AppsMontre` applis `.rpk` de la montre, `PasMontre` total du jour compté par la montre, `Synchro` relève toutes les 5 min, `Liaisons` Focus et Breezy Weather, `Telephone` notifications et connexion au démarrage.
 - `app/src/main/assets/cadrans/<identifiant>.png` : images des cadrans perso (la montre ne donne que leur nom).
 - Code de Gadgetbridge : le modifier le moins possible, pour pouvoir reprendre ses mises à jour.
 

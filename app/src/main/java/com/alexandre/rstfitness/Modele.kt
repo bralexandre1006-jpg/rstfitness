@@ -31,6 +31,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import nodomain.freeyourgadget.gadgetbridge.GBApplication
 import nodomain.freeyourgadget.gadgetbridge.devices.DeviceManager
 import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.XiaomiCoordinator
+import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.XiaomiFWHelper
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityUser
@@ -258,6 +259,7 @@ class Modele(app: Application) : AndroidViewModel(app) {
         if (s == null || montre.lien != Lien.Connectee) { message = "Ta montre n'est pas connectée."; return }
         when {
             c.surMontre -> s.onAppStart(XiaomiWatchfaceService.toWatchfaceUUID(c.id), true)
+            AppsMontre.occupe -> message = "Attends la fin de l'installation de l'appli."
             c.fichier != null -> {
                 CadransMontre.progression(c.id, 0)
                 s.onInstallApp(Uri.fromFile(c.fichier), Bundle.EMPTY)
@@ -281,6 +283,46 @@ class Modele(app: Application) : AndroidViewModel(app) {
             if (envoi.value is Envoi.Echec) message = "La montre n'a pas accepté le cadran. Vérifie sa batterie et la place libre, puis réessaie."
             CadransMontre.envoi.value = null
         }
+    }
+
+    fun relireApplis() { service()?.onAppInfoReq() }
+
+    fun installerAppli(uri: Uri, erreur: (String?) -> Unit) {
+        erreur(null)
+        if (AppsMontre.occupe) return
+        viewModelScope.launch {
+            val fichier = File(getApplication<Application>().cacheDir, "appli.rpk")
+            val lu = withContext(Dispatchers.IO) {
+                runCatching { XiaomiFWHelper(uri, getApplication()).takeIf { it.isValid && it.isRpk }?.also { fichier.writeBytes(it.bytes) } }.getOrNull()
+            }
+            val s = service()
+            when {
+                lu == null -> erreur("Ce fichier n'est pas une appli .rpk lisible.")
+                s == null || montre.lien != Lien.Connectee -> erreur("Ta montre n'est pas connectée.")
+                CadransMontre.envoi.value is Envoi.EnCours || montre.occupee -> erreur("Ta montre est occupée. Réessaie dans un instant.")
+                else -> {
+                    AppsMontre.pose.value = PoseAppli(lu.id, lu.name.takeUnless { it.isBlank() || it.startsWith("$") } ?: lu.id)
+                    s.onInstallApp(Uri.fromFile(fichier), Bundle.EMPTY)
+                    surveillerAppli()
+                }
+            }
+        }
+    }
+
+    private suspend fun surveillerAppli() {
+        var vu: PoseAppli? = null
+        var depuis = SystemClock.elapsedRealtime()
+        while (AppsMontre.occupe) {
+            delay(1000)
+            val p = AppsMontre.pose.value
+            if (p != vu) { vu = p; depuis = SystemClock.elapsedRealtime() }
+            if (SystemClock.elapsedRealtime() - depuis > 45_000 || montre.lien != Lien.Connectee) AppsMontre.sansReponse()
+        }
+        relireApplis()
+    }
+
+    fun supprimerAppli(a: AppliMontre) {
+        service()?.onAppDelete(java.util.UUID.nameUUIDFromBytes(a.id.toByteArray()))
     }
 
     /** Pour les cadrans que la montre refuse de supprimer : ils y restent, l'app ne les montre plus. */

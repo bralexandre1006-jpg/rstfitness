@@ -293,7 +293,17 @@ class EcransTest : TestBase() {
         val reglages = org.robolectric.shadows.ShadowDialog.getLatestDialog()
         assertNotNull(reglages)
         image(reglages.window!!, "reglages")
-        reglages.onBackPressed(); attendre(1000)
+        toucher(reglages.window!!.decorView, vue.width / 2f, vue.height - (20 + 18 + 60 + 10 + 30) * 3f); attendre(1500)
+        AppsMontre.recu(listOf(AppliMontre("com.essai.minuteur", "Minuteur"), AppliMontre("com.essai.notes", "Notes")))
+        AppsMontre.pose.value = PoseAppli("com.essai.calcul", "Calculatrice")
+        AppsMontre.progression(42); attendre(800)
+        val applis = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertTrue(applis !== reglages)
+        image(applis.window!!, "applis"); attendre(300); image(applis.window!!, "applis")
+        AppsMontre.envoyee(true); AppsMontre.installee(); attendre(500)
+        toucher(applis.window!!.decorView, vue.width - 46 * 3f, vue.height - (20 + 18 + 52 + 14 + 22 + 14 + 30) * 3f); attendre(800)
+        image(applis.window!!, "applis-fin"); attendre(300); image(applis.window!!, "applis-fin")
+        applis.onBackPressed(); attendre(1000)
         val y = vue.height - 50 * 3f
         toucher(vue, vue.width / 2f, y); attendre(2500); image(ecran.get().window, "sommeil"); defiler(vue); image(ecran.get().window, "sommeil-bas")
         repeat(3) { remonter(vue) }
@@ -318,6 +328,31 @@ class EcransTest : TestBase() {
         toucher(vue, vue.width / 2f, vue.height - 150f); attendre(1500); image(ecran.get().window, "sommeil-vide")
         toucher(vue, vue.width * 5 / 6f, vue.height - 150f); attendre(1500); image(ecran.get().window, "coeur-vide")
         ecran.pause().stop().destroy()
+    }
+
+    @Test
+    fun installationDUneAppli() {
+        val rpk = File(context.cacheDir, "essai.rpk")
+        java.util.zip.ZipOutputStream(rpk.outputStream()).use {
+            it.putNextEntry(java.util.zip.ZipEntry("manifest.json"))
+            it.write("""{"package":"com.essai.minuteur","name":"Minuteur","versionName":"1.0","versionCode":1}""".toByteArray())
+        }
+        val m = montre()
+        val modele = Modele(context.applicationContext as android.app.Application)
+        val app = shadowOf(context.applicationContext as android.app.Application)
+        var erreur: String? = "rien"
+        AppsMontre.pose.value = null
+        modele.installerAppli(android.net.Uri.fromFile(rpk)) { erreur = it }; attendre(1500)
+        assertNull(erreur)
+        assertEquals("Minuteur", AppsMontre.pose.value?.nom)
+        assertTrue(generateSequence { app.nextStartedService?.action }.any { it == DeviceService.ACTION_INSTALL })
+        AppsMontre.progression(50); attendre(47_000)
+        assertEquals(Etape.Refusee, AppsMontre.pose.value?.etape)
+        rpk.writeText("autre chose")
+        modele.installerAppli(android.net.Uri.fromFile(rpk)) { erreur = it }; attendre(1500)
+        assertNotNull(erreur)
+        m.state = GBDevice.State.NOT_CONNECTED
+        AppsMontre.pose.value = null
     }
 
     @Test

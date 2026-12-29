@@ -84,6 +84,7 @@ fun PageCadrans(
     val cadrans by m.cadrans.collectAsStateWithLifecycle()
     val masques by CadransMontre.masques.collectAsStateWithLifecycle()
     var ouvert by rememberSaveable { mutableStateOf(false) }
+    var applis by rememberSaveable { mutableStateOf(false) }
     if (m.montre.lien == Lien.Absente) Page(marges) {
         Entete(m.montre) { ouvert = true }
         PremiereFois(relier, autorisations)
@@ -105,17 +106,69 @@ fun PageCadrans(
             }
             if (masques.isNotEmpty()) BoutonPlein(
                 if (masques.size == 1) "Réafficher le cadran masqué" else "Réafficher les ${masques.size} cadrans masqués",
-                Modifier.padding(bottom = 10.dp).fillMaxWidth(), Teinte.carte2, Color.White, m::reafficher,
+                Modifier.padding(top = 10.dp).fillMaxWidth(), Teinte.carte2, Color.White, m::reafficher,
             )
-            Row(
-                Modifier.fillMaxWidth().appui(action = reglages).clip(RoundedCornerShape(20.dp)).background(Teinte.carte2).padding(18.dp),
-                Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
-            ) {
-                Trait(Dessin.reglages, Teinte.doux, 24.dp)
-                Texte("Réglages de la montre", Modifier.weight(1f), 16, 800)
-                Trait(Dessin.droite, Teinte.doux, 20.dp)
+            if (m.montre.lien != Lien.Absente) Entree(Dessin.applis, "Applis de la montre") { ouvert = false; applis = true; m.relireApplis() }
+            Entree(Dessin.reglages, "Réglages de la montre", reglages)
+        }
+    }
+    FeuilleApplis(m, applis) { applis = false }
+}
+
+@Composable
+private fun Entree(dessin: String, texte: String, action: () -> Unit) = Row(
+    Modifier.padding(top = 10.dp).fillMaxWidth().appui(action = action).clip(RoundedCornerShape(20.dp)).background(Teinte.carte2).padding(18.dp),
+    Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
+) {
+    Trait(dessin, Teinte.doux, 24.dp)
+    Texte(texte, Modifier.weight(1f), 16, 800)
+    Trait(Dessin.droite, Teinte.doux, 20.dp)
+}
+
+@Composable
+private fun FeuilleApplis(m: Modele, ouverte: Boolean, fermer: () -> Unit) {
+    var erreur by remember { mutableStateOf<String?>(null) }
+    var aSupprimer by remember { mutableStateOf<String?>(null) }
+    val lanceur = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) m.installerAppli(uri) { erreur = it } }
+    val liste by AppsMontre.liste.collectAsStateWithLifecycle()
+    val pose by AppsMontre.pose.collectAsStateWithLifecycle()
+    Feuille(ouverte, fermer) {
+        Texte("Applis de la montre", taille = 22, gras = 800, serre = -.02f)
+        Column(Modifier.padding(vertical = 14.dp).weight(1f, false).verticalScroll(rememberScrollState()), Arrangement.spacedBy(8.dp)) {
+            val applis = liste
+            if (applis.isNullOrEmpty()) Texte(
+                if (applis != null) "Aucune appli ajoutée pour le moment."
+                else if (m.montre.lien == Lien.Connectee) "Lecture des applis…" else "Connecte ta montre pour voir ses applis.",
+                taille = 15, couleur = Teinte.doux,
+            )
+            else applis.forEach { a ->
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Teinte.carte2).padding(start = 18.dp, top = 6.dp, end = 6.dp, bottom = 6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Texte(a.nom.ifBlank { a.id }, Modifier.weight(1f), 16, 800, lignes = 1)
+                        BoutonIcone(
+                            Dessin.poubelle, "Supprimer ${a.nom}", Modifier.size(48.dp), Teinte.alerte, Teinte.carte2,
+                            actif = m.montre.lien == Lien.Connectee && pose?.enCours != true,
+                        ) { aSupprimer = if (aSupprimer == a.id) null else a.id }
+                    }
+                    if (aSupprimer == a.id) Row(Modifier.padding(top = 4.dp, end = 12.dp, bottom = 10.dp), Arrangement.spacedBy(8.dp)) {
+                        BoutonPlein("Garder", Modifier.weight(1f), Teinte.carte, Color.White) { aSupprimer = null }
+                        BoutonPlein("Supprimer", Modifier.weight(1f), Teinte.alerte) { aSupprimer = null; m.supprimerAppli(a) }
+                    }
+                }
             }
         }
+        val etat = erreur ?: pose?.run {
+            when (etape) {
+                Etape.Demande -> "$nom : la montre se prépare…"
+                Etape.Envoi -> "$nom : envoi à la montre… $pourcent %"
+                Etape.Installation -> "$nom : installation sur la montre…"
+                Etape.Reussie -> "$nom est installée."
+                Etape.Refusee -> "$nom n'a pas pu être installée. L'appli n'est peut-être pas faite pour ta montre, ou il manque de la place."
+                Etape.Incertaine -> "$nom est envoyée, mais la montre n'a pas confirmé. Regarde si elle y apparaît."
+            }
+        }
+        if (etat != null) Texte(etat, Modifier.padding(bottom = 14.dp), 15, 700)
+        if (pose?.enCours != true) BoutonPlein("Ajouter une appli .rpk", Modifier.fillMaxWidth()) { lanceur.launch(arrayOf("*/*")) }
     }
 }
 
@@ -437,7 +490,7 @@ private fun Liens(t: Telephone) = Column(Modifier.padding(bottom = 26.dp)) {
 }
 
 @Composable
-private fun Applis(l: Liaisons) = Column(Modifier.padding(bottom = 22.dp)) {
+private fun Applis(l: Liaisons) = Column(Modifier.padding(bottom = 12.dp)) {
     SousTitre("Applis reliées")
     Appli("Focus", l.texteFocus, Dessin.pouls, Teinte.citron, l.focus, l::basculerFocus)
     Appli("Breezy Weather", l.texteMeteo, Dessin.nuage, Color(0xFFFFC24A), l.meteo, l::basculerMeteo)

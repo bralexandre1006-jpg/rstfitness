@@ -58,6 +58,8 @@ class Synchro : BroadcastReceiver() {
                 runCatching { app.deviceServiceInstance.forDevice(montre).connect() }
                     .onFailure { journal.warn("Reconnexion impossible pour le moment", it) }
             }
+            // Une relève pendant un envoi à la montre pourrait le faire échouer.
+            if (AppsMontre.occupe || CadransMontre.envoi.value is Envoi.EnCours) return
             GBAutoFetchReceiver().onReceive(contexte, Intent("com.alexandre.rstfitness.SYNCHRO"))
         }
 

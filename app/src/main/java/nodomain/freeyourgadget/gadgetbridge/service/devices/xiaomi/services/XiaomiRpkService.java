@@ -33,6 +33,9 @@ import java.util.Queue;
 import java.util.Set;
 import java.util.UUID;
 
+import com.alexandre.rstfitness.AppliMontre;
+import com.alexandre.rstfitness.AppsMontre;
+
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventAppInfo;
 import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.XiaomiFWHelper;
@@ -91,6 +94,7 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
                 return;
             case CMD_RPK_INSTALLED:
                 LOG.debug("Got rpk install complete notification");
+                AppsMontre.installee();
                 requestRpkList();
                 return;
             case CMD_RPK_DELETE:
@@ -103,6 +107,7 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
                 LOG.debug("Got rpk install response, status={}", installStatus);
                 if (installStatus != 0) {
                     LOG.warn("Rpk install rejected with status {} for {}", installStatus, fwHelper != null ? fwHelper.getId() : "null");
+                    AppsMontre.refusee();
                     return;
                 }
                 LOG.debug("Rpk install accepted, starting upload");
@@ -255,6 +260,7 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
         LOG.debug("Got {} rpks", rpkList.getRpkInfoCount());
         apps.clear();
         shaMap.clear();
+        final List<AppliMontre> applis = new ArrayList<>();
         for (var info : rpkList.getRpkInfoList()) {
             shaMap.put(info.getId(), info.getSha());
             String packageName = info.getId();
@@ -262,7 +268,9 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
 
             GBDeviceApp gbDeviceApp = new GBDeviceApp(UUID.nameUUIDFromBytes(packageName.getBytes()), appName, packageName, "", GBDeviceApp.Type.APP_GENERIC);
             apps.add(gbDeviceApp);
+            applis.add(new AppliMontre(packageName, appName));
         }
+        AppsMontre.recu(applis);
         final List<GBDeviceApp> appsAndFaces = new ArrayList<>(apps);
         appsAndFaces.addAll(getSupport().getWatchfaceService().getInstalledFacesCache());
         final GBDeviceEventAppInfo appInfoCmd = new GBDeviceEventAppInfo();
@@ -276,6 +284,7 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
     @Override
     public void onUploadFinish(final boolean success) {
         final int notificationMessage = success ? R.string.uploadrpkoperation_complete : R.string.uploadrpkoperation_failed;
+        AppsMontre.envoyee(success);
 
         onUploadProgress(notificationMessage, 100, false);
 
@@ -294,6 +303,7 @@ public class XiaomiRpkService extends AbstractXiaomiService implements XiaomiDat
 
     @Override
     public void onUploadProgress(final int progressPercent) {
+        AppsMontre.progression(progressPercent);
         onUploadProgress(R.string.uploadwatchfaceoperation_in_progress, progressPercent, true);
     }
 
