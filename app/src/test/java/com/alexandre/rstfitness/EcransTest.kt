@@ -1,0 +1,205 @@
+package com.alexandre.rstfitness
+
+import android.graphics.Bitmap
+import android.os.Looper
+import nodomain.freeyourgadget.gadgetbridge.database.DBHelper
+import nodomain.freeyourgadget.gadgetbridge.devices.XiaomiDailySummarySampleProvider
+import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.XiaomiSampleProvider
+import nodomain.freeyourgadget.gadgetbridge.devices.XiaomiSleepStageSampleProvider
+import nodomain.freeyourgadget.gadgetbridge.devices.XiaomiSleepTimeSampleProvider
+import nodomain.freeyourgadget.gadgetbridge.entities.XiaomiActivitySample
+import nodomain.freeyourgadget.gadgetbridge.entities.XiaomiDailySummarySample
+import nodomain.freeyourgadget.gadgetbridge.entities.XiaomiSleepStageSample
+import nodomain.freeyourgadget.gadgetbridge.entities.XiaomiSleepTimeSample
+import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
+import nodomain.freeyourgadget.gadgetbridge.model.DeviceType
+import nodomain.freeyourgadget.gadgetbridge.test.TestBase
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.time.Duration
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import kotlin.math.sin
+
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "fr-w411dp-h890dp-xxhdpi")
+class EcransTest : TestBase() {
+    private val zone = ZoneId.systemDefault()
+    private val aujourdhui = LocalDate.now()
+
+    /** Le cœur bat sans fin : sans ça, l'horloge de Robolectric avancerait toute seule indéfiniment. */
+    @org.junit.Before
+    fun horloge() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+    }
+
+    private fun montre(): GBDevice {
+        val m = GBDevice("00:00:00:00:00:66", "Redmi Watch 6", null, "", DeviceType.REDMIWATCH6)
+        m.state = GBDevice.State.INITIALIZED
+        m.setBatteryLevel(82, 0)
+        registerDeviceWithManager(m)
+        return m
+    }
+
+    private fun remplir(m: GBDevice, jours: Int) {
+        DBHelper.getDevice(m, daoSession)
+        val mesures = ArrayList<XiaomiActivitySample>()
+        val temps = ArrayList<XiaomiSleepTimeSample>()
+        val phases = ArrayList<XiaomiSleepStageSample>()
+        val resumes = ArrayList<XiaomiDailySummarySample>()
+        val modele = XiaomiSampleProvider(m, daoSession)
+        val (idAppareil, idUtilisateur) = DBHelper.getDevice(m, daoSession).id!! to DBHelper.getUser(daoSession).id!!
+        for (d in 0 until jours) {
+            val jour = aujourdhui.minusDays(d.toLong())
+            val minuit = jour.atStartOfDay(zone).toEpochSecond()
+            for (i in 0 until 1440 step 5) {
+                val s = modele.createActivitySample()
+                s.timestamp = (minuit + i * 60).toInt()
+                s.deviceId = idAppareil; s.userId = idUtilisateur
+                s.heartRate = (if (i < 430) 56 else 74) + (8 * sin(i / 9.0)).toInt() + if (i in 1080..1130) 62 else 0
+                s.steps = if (i in 480..1200) 42 else 0
+                s.rawKind = -1; s.rawIntensity = 10; s.distanceCm = 0; s.activeCalories = 0; s.energy = 0
+                mesures += s
+            }
+            val couche = (minuit - 25 * 60 + d * 300) * 1000
+            var t = couche
+            for ((stade, duree) in listOf(3 to 22, 2 to 51, 3 to 34, 4 to 18, 3 to 41, 2 to 38, 3 to 29, 4 to 31, 5 to 6, 3 to 47, 4 to 39, 3 to 44, 4 to 25, 3 to 27)) {
+                phases += XiaomiSleepStageSample().apply { timestamp = t; stage = stade }
+                t += duree * 60_000L
+            }
+            temps += XiaomiSleepTimeSample().apply { timestamp = couche; wakeupTime = t; isAwake = true; totalDuration = ((t - couche) / 60_000).toInt() }
+            resumes += XiaomiDailySummarySample().apply { timestamp = (minuit + 43200) * 1000; steps = 6048; hrResting = 54 + d % 4 }
+        }
+        modele.addGBActivitySamples(mesures)
+        XiaomiSleepTimeSampleProvider(m, daoSession).persistSamples(temps, context)
+        XiaomiSleepStageSampleProvider(m, daoSession).persistSamples(phases, context)
+        XiaomiDailySummarySampleProvider(m, daoSession).persistSamples(resumes, context)
+    }
+
+    private fun attendre(ms: Long) = repeat((ms / 50).toInt()) {
+        Thread.sleep(4)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+    }
+
+    private fun image(fenetre: android.view.Window, nom: String): Bitmap {
+        val vue = fenetre.decorView
+        val b = Bitmap.createBitmap(vue.width, vue.height, Bitmap.Config.ARGB_8888)
+        System.setProperty("robolectric.pixelCopyRenderMode", "hardware")
+        android.view.PixelCopy.request(fenetre, b, {}, android.os.Handler(Looper.getMainLooper()))
+        attendre(50)
+        val dossier = File("build/ecrans").apply { mkdirs() }
+        File(dossier, "$nom.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        return b
+    }
+
+    private fun remonter(vue: android.view.View) = defiler(vue, -1)
+
+    private fun defiler(vue: android.view.View, sens: Int = 1) {
+        val t = android.os.SystemClock.uptimeMillis()
+        for (i in 0..10) {
+            val a = if (i == 0) android.view.MotionEvent.ACTION_DOWN else if (i == 10) android.view.MotionEvent.ACTION_UP else android.view.MotionEvent.ACTION_MOVE
+            val e = android.view.MotionEvent.obtain(t, android.os.SystemClock.uptimeMillis(), a, 40f, vue.height * (.48f + sens * (.37f - .075f * i)), 0)
+            vue.dispatchTouchEvent(e); e.recycle(); attendre(50)
+        }
+        attendre(1500)
+    }
+
+    private fun toucher(vue: android.view.View, x: Float, y: Float) {
+        val t = android.os.SystemClock.uptimeMillis()
+        for (a in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+            val e = android.view.MotionEvent.obtain(t, android.os.SystemClock.uptimeMillis(), a, x, y, 0)
+            vue.dispatchTouchEvent(e); e.recycle(); attendre(100)
+        }
+    }
+
+    @Test
+    fun lectureDesDonnees() {
+        val m = montre()
+        remplir(m, 3)
+        releaseDbHandler()
+        val nuits = Donnees.nuits(m, aujourdhui.minusDays(2), aujourdhui)
+        assertEquals(3, nuits.size)
+        val nuit = nuits.getValue(aujourdhui)
+        assertEquals(23 * 60 + 35, nuit.couche)
+        assertEquals(452, nuit.total)
+        assertEquals(446, nuit.sommeil)
+        assertEquals(89, nuit.parPhase[Phase.Profond.ordinal])
+        assertEquals(113, nuit.parPhase[Phase.Paradoxal.ordinal])
+        assertEquals(6, nuit.parPhase[Phase.Eveil.ordinal])
+        val coeur = Donnees.coeur(m, aujourdhui)
+        assertEquals(288, coeur.bpm.size)
+        assertEquals(54, coeur.repos)
+        assertEquals(1440, coeur.zones.sum())
+        assertEquals(aujourdhui.minusDays(2), Donnees.premierJour(m))
+        assertTrue(Donnees.pas(m, aujourdhui) > 0)
+        assertTrue(Donnees.nuits(m, YearMonth.from(aujourdhui).atDay(1).minusYears(1), aujourdhui.minusYears(1)).isEmpty())
+    }
+
+    /** Un seul test : l'horloge de Compose ne survit pas à un second test dans le même bac à sable. */
+    @Test
+    fun ecrans() {
+        premiereOuverture()
+        val m = montre()
+        remplir(m, 9)
+        releaseDbHandler()
+        lesTroisPages()
+    }
+
+    private fun lesTroisPages() {
+        CadransMontre.recu(listOf(
+            CadranMontre("1", "Orbite", true, false), CadranMontre("2", "Pixel", false, true), CadranMontre("3", "Bloc", false, true),
+        ))
+        val ecran = Robolectric.buildActivity(RstActivity::class.java).setup()
+        val vue = ecran.get().window.decorView
+        attendre(3000)
+        image(ecran.get().window, "cadrans"); defiler(vue); image(ecran.get().window, "cadrans-bas")
+        val y = vue.height - 50 * 3f
+        toucher(vue, vue.width / 2f, y); attendre(2500); image(ecran.get().window, "sommeil"); defiler(vue); image(ecran.get().window, "sommeil-bas")
+        repeat(3) { remonter(vue) }
+        toucher(vue, vue.width / 2f, 96 * 3f); attendre(1500)
+        val feuille = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        assertNotNull(feuille)
+        image(feuille.window!!, "calendrier")
+        feuille.onBackPressed(); attendre(1000)
+        toucher(vue, vue.width * 5 / 6f, y); attendre(2500); image(ecran.get().window, "coeur"); defiler(vue); image(ecran.get().window, "coeur-bas")
+        ecran.pause().stop().destroy()
+    }
+
+    private fun premiereOuverture() {
+        CadransMontre.liste.value = null
+        val ecran = Robolectric.buildActivity(RstActivity::class.java).setup()
+        val vue = ecran.get().window.decorView
+        attendre(2000)
+        image(ecran.get().window, "premiere")
+        toucher(vue, vue.width / 2f, vue.height - 150f); attendre(1500); image(ecran.get().window, "sommeil-vide")
+        toucher(vue, vue.width * 5 / 6f, vue.height - 150f); attendre(1500); image(ecran.get().window, "coeur-vide")
+        ecran.pause().stop().destroy()
+    }
+
+    @Test
+    fun ajoutDUnCadran() {
+        val entete = "5aa534120000000000000000000000000008000000000000000000000100000000010000000000003136373233303130" +
+            "3100".padEnd(248 * 2 - 96, '0')
+        val octets = ByteArray(600)
+        entete.chunked(2).forEachIndexed { i, s -> octets[i] = s.toInt(16).toByte() }
+        "Orbite".toByteArray().copyInto(octets, 0x68)
+        val f = File(context.cacheDir, "essai.face").apply { writeBytes(octets) }
+        val stock = CadransPerso(context)
+        assertEquals("167230101", stock.ajouter(android.net.Uri.fromFile(f)))
+        assertEquals("Orbite", stock.lister().single().nom)
+        f.writeBytes(ByteArray(600))
+        assertNull(stock.ajouter(android.net.Uri.fromFile(f)))
+        stock.supprimer("167230101")
+        assertTrue(stock.lister().isEmpty())
+    }
+}

@@ -27,6 +27,9 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import com.alexandre.rstfitness.CadranMontre;
+import com.alexandre.rstfitness.CadransMontre;
+
 import nodomain.freeyourgadget.gadgetbridge.R;
 import nodomain.freeyourgadget.gadgetbridge.deviceevents.GBDeviceEventAppInfo;
 import nodomain.freeyourgadget.gadgetbridge.devices.xiaomi.XiaomiFWHelper;
@@ -86,6 +89,7 @@ public class XiaomiWatchfaceService extends AbstractXiaomiService implements Xia
                 final int installStatus = cmd.getWatchface().getInstallStatus();
                 if (installStatus != 0) {
                     LOG.warn("Invalid watchface install status {} for {}", installStatus, fwHelper.getId());
+                    CadransMontre.termine(fwHelper.getId(), false);
                     return;
                 }
 
@@ -110,6 +114,7 @@ public class XiaomiWatchfaceService extends AbstractXiaomiService implements Xia
         userWatchfaces.clear();
         facesCache.clear();
         activeWatchface = null;
+        final List<CadranMontre> cadrans = new ArrayList<>();
 
         for (final var watchface : watchfaceList.getWatchfaceList()) {
             final UUID uuid = toWatchfaceUUID(watchface.getId());
@@ -129,7 +134,9 @@ public class XiaomiWatchfaceService extends AbstractXiaomiService implements Xia
                     GBDeviceApp.Type.WATCHFACE
             );
             facesCache.add(gbDeviceApp);
+            cadrans.add(new CadranMontre(watchface.getId(), watchface.getName(), watchface.getActive(), watchface.getCanDelete()));
         }
+        CadransMontre.recu(cadrans);
 
         final List<GBDeviceApp> appsAndFaces = new ArrayList<>(facesCache);
         appsAndFaces.addAll(getSupport().getRpkService().getInstalledAppsCache());
@@ -150,6 +157,7 @@ public class XiaomiWatchfaceService extends AbstractXiaomiService implements Xia
         activeWatchface = uuid;
 
         LOG.debug("Set watchface to {}", id);
+        CadransMontre.choisi(id);
 
         getSupport().sendCommand(
                 "set watchface to " + uuid,
@@ -256,6 +264,7 @@ public class XiaomiWatchfaceService extends AbstractXiaomiService implements Xia
                     setWatchface(fwHelper.getId());
                     requestWatchfaceList();
                 }
+                CadransMontre.termine(fwHelper.getId(), success);
 
                 fwHelper = null;
             });
@@ -264,6 +273,7 @@ public class XiaomiWatchfaceService extends AbstractXiaomiService implements Xia
 
     @Override
     public void onUploadProgress(final int progressPercent) {
+        CadransMontre.progression(fwHelper != null ? fwHelper.getId() : null, progressPercent);
         onUploadProgress(R.string.uploadwatchfaceoperation_in_progress, progressPercent, true);
     }
 

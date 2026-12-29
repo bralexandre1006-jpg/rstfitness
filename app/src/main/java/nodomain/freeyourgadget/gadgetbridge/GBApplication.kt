@@ -44,7 +44,8 @@ import androidx.core.net.toUri
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.localbroadcastmanager.content.LocalBroadcastManager
 import dagger.hilt.android.HiltAndroidApp
-import nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2
+import com.alexandre.rstfitness.RstActivity
+import com.alexandre.rstfitness.Synchro
 import nodomain.freeyourgadget.gadgetbridge.database.DBHandler
 import nodomain.freeyourgadget.gadgetbridge.database.DBHelper
 import nodomain.freeyourgadget.gadgetbridge.database.PeriodicDbExporter
@@ -261,6 +262,10 @@ open class GBApplication : Application() {
 
         launcherWidgetUpdateTriggers.register()
 
+        if (!GBEnvironment.env().isTest) {
+            Synchro.preparer(this)
+        }
+
         // Let every external service schedule its own upkeep, such as renewing a token
         if (!GBEnvironment.env().isTest) {
             ExternalServiceRegistry.scheduleBackgroundWork(this)
@@ -457,7 +462,7 @@ open class GBApplication : Application() {
 
             app().databaseManager.closeDatabase()
 
-            val startActivity = Intent(app(), ControlCenterv2::class.java)
+            val startActivity = Intent(app(), RstActivity::class.java)
             val pendingIntent = PendingIntent.getActivity(
                 app(),
                 1337,

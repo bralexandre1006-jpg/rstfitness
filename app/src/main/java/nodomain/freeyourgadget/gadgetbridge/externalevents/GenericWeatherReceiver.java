@@ -62,6 +62,10 @@ public class GenericWeatherReceiver extends BroadcastReceiver {
             return;
         }
 
+        if (!com.alexandre.rstfitness.Liaisons.meteoActive(context)) {
+            return;
+        }
+
         final Bundle bundle = intent.getExtras();
         if (bundle == null) {
             LOG.warn("Intent has no extras");

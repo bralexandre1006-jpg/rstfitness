@@ -65,6 +65,7 @@ public class FileUtils {
     private static final Logger LOG = LoggerFactory.getLogger(FileUtils.class);
 
     public static final List<String> KNOWN_PACKAGES = Arrays.asList(
+            "com.alexandre.rstfitness",
             "nodomain.freeyourgadget.gadgetbridge",
             "nodomain.freeyourgadget.gadgetbridge.nightly",
             "nodomain.freeyourgadget.gadgetbridge.nightly_nopebble",

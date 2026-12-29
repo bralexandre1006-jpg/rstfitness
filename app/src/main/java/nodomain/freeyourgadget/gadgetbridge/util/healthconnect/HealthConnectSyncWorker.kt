@@ -77,6 +77,7 @@ class HealthConnectSyncWorker(context: Context, workerParams: WorkerParameters) 
         } finally {
             HealthConnectWorkoutSync.notifyStateChanged(applicationContext)
         }
+        com.alexandre.rstfitness.Liaisons.prevenirFocus(applicationContext)
         LOG.info("Health Connect sync worker finished successfully.")
         return Result.success()
     }

@@ -9,6 +9,7 @@ import java.nio.file.Files
 plugins {
     id("gadgetbridge.git")
     alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.parcelize)
     alias(libs.plugins.kaitai)
     alias(libs.plugins.ksp)
@@ -75,11 +76,11 @@ android {
     defaultConfig {
         minSdk = 24
         targetSdk = 35
-        manifestPlaceholders["oauthRedirectScheme"] = "nodomain.freeyourgadget.gadgetbridge"
-        applicationId = "nodomain.freeyourgadget.gadgetbridge"
+        manifestPlaceholders["oauthRedirectScheme"] = "com.alexandre.rstfitness"
+        applicationId = "com.alexandre.rstfitness"
         // Note: always bump BOTH versionCode and versionName!
-        versionName = "2026.12.0"
-        versionCode = 258
+        versionName = "1.0"
+        versionCode = 1
         buildConfigField("boolean", "INTERNET_ACCESS", "false")
     }
 
@@ -92,6 +93,7 @@ android {
     buildFeatures {
         aidl = true
         buildConfig = true
+        compose = true
         viewBinding = true
         resValues = true
     }
@@ -137,8 +139,19 @@ android {
         }
     }
 
+    val magasinRst = providers.environmentVariable("RST_KEYSTORE")
+    if (magasinRst.isPresent) {
+        signingConfigs.create("rst") {
+            storeFile = file(magasinRst.get())
+            storePassword = providers.environmentVariable("RST_KEYSTORE_PASSWORD").get()
+            keyAlias = "rstfitness"
+            keyPassword = storePassword
+        }
+    }
+
     buildTypes {
         getByName("release") {
+            signingConfig = signingConfigs.findByName("rst")
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
@@ -258,6 +271,10 @@ dependencies {
     implementation(libs.androidx.gridlayout)
     implementation(libs.androidx.palette.ktx)
     implementation(libs.androidx.activity.ktx)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.compose.foundation)
+    implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.fragment.ktx)
     implementation(libs.androidx.viewpager2)
     implementation(libs.androidx.work.runtime.ktx)
@@ -313,6 +330,8 @@ dependencies {
 
     // Testing
     testImplementation(platform(libs.junit.bom))
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test)
     testImplementation(libs.bundles.unit.test)
     testRuntimeOnly(libs.junit.vintage.engine)
     testRuntimeOnly(libs.junit.platform.launcher)

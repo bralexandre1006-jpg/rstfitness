@@ -189,14 +189,23 @@
             android:theme="@style/SplashTheme"
             android:launchMode="singleTop"
             android:exported="true">
+        </activity>
+        <activity
+            android:name="com.alexandre.rstfitness.RstActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation"
+            android:launchMode="singleTop"
+            android:theme="@style/RstTheme"
+            android:exported="true">
             <intent-filter>
-                <category android:name="android.intent.category.DEFAULT" />
-
                 <action android:name="android.intent.action.MAIN" />
 
+                <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <receiver
+            android:name="com.alexandre.rstfitness.Synchro"
+            android:exported="false" />
         <activity
             android:name=".activities.welcome.WelcomeActivity"
             android:label="@string/first_start_welcome_title"
@@ -1150,7 +1159,7 @@
             android:exported="true">
             <meta-data
                 android:name="android.support.PARENT_ACTIVITY"
-                android:value="nodomain.freeyourgadget.gadgetbridge.activities.ControlCenterv2" />
+                android:value="com.alexandre.rstfitness.RstActivity" />
 
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

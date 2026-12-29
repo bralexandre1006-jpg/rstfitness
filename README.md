@@ -1,3 +1,12 @@
+# RST Fitness
+
+Application Android personnelle pour la Redmi Watch 6, sous licence AGPL-3.0.
+C'est une version modifiée de [Gadgetbridge](https://gadgetbridge.org) 2026.12.0 (décembre 2026) : la connexion à la montre vient de Gadgetbridge, l'interface est nouvelle. Ce projet n'est pas lié à l'équipe de Gadgetbridge.
+
+Le texte d'origine de Gadgetbridge suit.
+
+---
+
 Gadgetbridge is hosted on [codeberg.org](https://codeberg.org/Freeyourgadget/Gadgetbridge/).
 
 
