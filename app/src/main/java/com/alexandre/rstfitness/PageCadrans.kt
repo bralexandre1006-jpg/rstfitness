@@ -85,6 +85,7 @@ fun PageCadrans(
     val masques by CadransMontre.masques.collectAsStateWithLifecycle()
     var ouvert by rememberSaveable { mutableStateOf(false) }
     var applis by rememberSaveable { mutableStateOf(false) }
+    var notifs by rememberSaveable { mutableStateOf(false) }
     if (m.montre.lien == Lien.Absente) Page(marges) {
         Entete(m.montre) { ouvert = true }
         PremiereFois(relier, autorisations)
@@ -101,7 +102,7 @@ fun PageCadrans(
     Feuille(ouvert, { ouvert = false }, croix = true) {
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
             if (m.montre.lien != Lien.Absente) {
-                Liens(liaisons.telephone)
+                Liens(liaisons.telephone) { ouvert = false; notifs = true }
                 Applis(liaisons)
             }
             if (masques.isNotEmpty()) BoutonPlein(
@@ -113,6 +114,7 @@ fun PageCadrans(
         }
     }
     FeuilleApplis(m, applis) { applis = false }
+    FeuilleNotifs(liaisons.telephone, notifs) { notifs = false }
 }
 
 @Composable
@@ -446,7 +448,7 @@ private fun Tuile(nom: String, valeur: String, part: Float, couleur: Color, modi
 }
 
 @Composable
-private fun Liens(t: Telephone) = Column(Modifier.padding(bottom = 26.dp)) {
+private fun Liens(t: Telephone, choisir: () -> Unit) = Column(Modifier.padding(bottom = 26.dp)) {
     var demande by remember { mutableStateOf(false) }
     SousTitre("Téléphone et montre")
     Appli(
@@ -455,10 +457,10 @@ private fun Liens(t: Telephone) = Column(Modifier.padding(bottom = 26.dp)) {
         Dessin.cloche, Teinte.citron, t.notifications,
     ) { if (t.acces) t.envoyer(!t.notifications) else demande = true }
     if (t.notifications) Row(
-        Modifier.padding(top = 12.dp).fillMaxWidth().height(48.dp).appui { t.choisirApplis() }.clip(RoundedCornerShape(16.dp)).background(Teinte.carte2).padding(horizontal = 16.dp),
+        Modifier.padding(top = 12.dp).fillMaxWidth().height(48.dp).appui(action = choisir).clip(RoundedCornerShape(16.dp)).background(Teinte.carte2).padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Texte("Choisir les applis", Modifier.weight(1f), 15, 700)
+        Texte("Choisir les notifications", Modifier.weight(1f), 15, 700)
         Trait(Dessin.droite, Teinte.doux, 18.dp)
     }
     val pret = t.demarrage == Telephone.Demarrage.Pret
@@ -510,6 +512,11 @@ private fun Appli(nom: String, detail: String, dessin: String, couleur: Color, a
         Texte(nom, taille = 17, gras = 800)
         Texte(detail, taille = 14, couleur = Teinte.doux)
     }
+    Bascule(actif)
+}
+
+@Composable
+fun Bascule(actif: Boolean) {
     val fond by animateColorAsState(if (actif) Teinte.citron else Teinte.carte2, label = "bascule")
     val x by animateDpAsState(if (actif) 24.dp else 4.dp, androidx.compose.animation.core.spring(.6f, 500f), label = "bascule")
     Box(Modifier.size(50.dp, 30.dp).clip(CircleShape).background(fond), Alignment.CenterStart) {

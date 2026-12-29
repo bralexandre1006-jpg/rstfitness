@@ -124,6 +124,8 @@ object Dessin {
     const val droite = "M9 5l7 7-7 7"
     const val plus = "M12 5v14M5 12h14"
     const val croix = "M6 6l12 12M18 6L6 18"
+    const val loupe = "M11 4.500a6.500 6.500 0 1 0 0 13 6.500 6.500 0 0 0 0-13zM16 16l4 4"
+    const val telephone = "M6.500 4h3l1.500 4-2 1.500a11 11 0 0 0 5.500 5.500l1.500-2 4 1.500v3a2 2 0 0 1-2.200 2A16.500 16.500 0 0 1 4.500 6.200 2 2 0 0 1 6.500 4z"
     const val poubelle = "M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13"
     const val masquer = "M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6zM12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5zM4.500 4.500l15 15"
     const val applis = "M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"

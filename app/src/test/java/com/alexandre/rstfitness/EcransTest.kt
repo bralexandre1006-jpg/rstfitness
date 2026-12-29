@@ -27,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import androidx.activity.compose.setContent
 import org.junit.Test
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
@@ -129,6 +130,57 @@ class EcransTest : TestBase() {
             vue.dispatchTouchEvent(e); e.recycle(); attendre(50)
         }
         attendre(1500)
+    }
+
+    private fun choixDesNotifs() {
+        val pm = org.robolectric.Shadows.shadowOf(context.packageManager)
+        val noms = listOf("WhatsApp", "Instagram", "Gmail", "Écoute", "Agenda", "Banque", "Discord", "Maps", "Spotify", "Snapchat", "YouTube", "Telegram", "TikTok")
+        noms.forEach { n ->
+            val p = "com.essai." + n.lowercase()
+            pm.installPackage(android.content.pm.PackageInfo().apply { packageName = p; applicationInfo = android.content.pm.ApplicationInfo().apply { packageName = p; name = n; nonLocalizedLabel = n } })
+            pm.setApplicationIcon(p, context.getDrawable(nodomain.freeyourgadget.gadgetbridge.R.mipmap.ic_launcher)!!)
+            val c = android.content.ComponentName(p, "$p.Ecran")
+            pm.addActivityIfNotPresent(c)
+            pm.addIntentFilterForActivity(c, android.content.IntentFilter(android.content.Intent.ACTION_MAIN).apply { addCategory(android.content.Intent.CATEGORY_LAUNCHER) })
+        }
+        val lues = NotifsApplis.lire(context).filter { it.paquet.startsWith("com.essai.") }.map { it.nom }
+        assertEquals(listOf("Agenda", "Banque", "Discord", "Écoute"), lues.take(4))
+
+        fun part(p: String) = nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppRules.shouldSend(
+            nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppRepository.get(p),
+            nodomain.freeyourgadget.gadgetbridge.externalevents.notifications.apps.NotificationAppRepository.getDefaultAction(),
+        )
+        assertTrue(part("com.essai.gmail"))
+        NotifsApplis.choisir("com.essai.gmail", false); attendre(1000)
+        assertTrue("coupée", !part("com.essai.gmail")); assertTrue("les autres restent", part("com.essai.whatsapp"))
+        NotifsApplis.choisir("com.essai.gmail", true); attendre(1000)
+        assertTrue("réactivée", part("com.essai.gmail"))
+        NotifsApplis.choisir("com.essai.discord", false); attendre(1000)
+
+        val t = Telephone(context) { null }
+        t.relire()
+        assertTrue("pas d'appels sans autorisation", !t.appels)
+        org.robolectric.Shadows.shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.READ_PHONE_STATE)
+        t.relire(); assertTrue(t.appels)
+        val mode = { nodomain.freeyourgadget.gadgetbridge.GBApplication.getPrefs().getString("notification_mode_calls", "always") }
+        t.basculerAppels(); assertTrue(!t.appels); assertEquals("never", mode())
+        t.basculerAppels(); assertTrue(t.appels); assertEquals("always", mode())
+        val feuille = Robolectric.buildActivity(androidx.activity.ComponentActivity::class.java)
+        feuille.get().setTheme(android.R.style.Theme_Material_NoActionBar)
+        feuille.setup().get().setContent { FeuilleNotifs(t, true) {} }
+        attendre(3000)
+        val d = org.robolectric.shadows.ShadowDialog.getLatestDialog()
+        image(d.window!!, "notifs"); attendre(300)
+        image(d.window!!, "notifs")
+        assertTrue(part("com.essai.agenda"))
+        toucher(d.window!!.decorView, 200 * 3f, 300 * 3f); attendre(1500)
+        assertTrue("toucher la ligne coupe l'appli", !part("com.essai.agenda"))
+        image(d.window!!, "notifs-touche"); attendre(300); image(d.window!!, "notifs-touche")
+        toucher(d.window!!.decorView, 200 * 3f, 184 * 3f); attendre(800)
+        val champ = d.window!!.decorView.findFocus()
+        champ.onCreateInputConnection(android.view.inputmethod.EditorInfo())!!.commitText("tele", 1); attendre(1000)
+        image(d.window!!, "notifs-cherche"); attendre(300); image(d.window!!, "notifs-cherche")
+        feuille.destroy(); attendre(500)
     }
 
     private fun hautDuPanneau(i: Bitmap): Float = (0 until i.height).first { i.getPixel(i.width / 2, it) == android.graphics.Color.rgb(0x4A, 0x4A, 0x55) } - 10 * 3f
@@ -339,6 +391,7 @@ class EcransTest : TestBase() {
         assertTrue("un petit glissement ne ferme pas", tiree.isShowing)
         glisser(tiree.window!!.decorView, vue.width / 2f, haut + 30 * 3f, 200 * 3f); attendre(1500)
         assertTrue("glisser vers le bas ferme", !tiree.isShowing)
+        choixDesNotifs()
         val y = vue.height - 50 * 3f
         toucher(vue, vue.width / 2f, y); attendre(2500); image(ecran.get().window, "sommeil"); defiler(vue); image(ecran.get().window, "sommeil-bas")
         repeat(3) { remonter(vue) }

@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -135,7 +136,7 @@ fun Feuille(ouverte: Boolean, fermer: () -> Unit, croix: Boolean = false, conten
                 Column(
                     Modifier.graphicsLayer { translationY = glisse.value }
                         .fillMaxWidth().clip(RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)).background(Teinte.carte)
-                        .clickable(remember { MutableInteractionSource() }, null) {}.navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = 18.dp),
+                        .clickable(remember { MutableInteractionSource() }, null) {}.navigationBarsPadding().imePadding().padding(start = 16.dp, end = 16.dp, bottom = 18.dp),
                 ) {
                     Box(
                         Modifier.fillMaxWidth().height(if (croix) 60.dp else 28.dp).draggable(
