@@ -47,6 +47,11 @@ public class GBAutoFetchReceiver extends BroadcastReceiver {
             return;
         }
 
+        if (com.alexandre.rstfitness.PauseNuit.enPause(intent.getAction())) {
+            LOG.info("Not auto-fetching during the night");
+            return;
+        }
+
         synchronized (this) {
             final long now = new Date().getTime();
             final int fetchIntervalMinutes = prefs.getInt(GBPrefs.PREF_AUTO_FETCH_INTERVAL_LIMIT, 0);

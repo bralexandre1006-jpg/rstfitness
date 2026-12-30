@@ -19,12 +19,13 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.service.receivers.GBAutoFetchReceiver
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
 import org.slf4j.LoggerFactory
+import java.time.ZonedDateTime
 
-/** Relève la montre toutes les 5 minutes environ, écran éteint compris, et relance la connexion si elle est tombée. */
+/** Relève la montre toutes les 5 minutes environ, écran éteint compris mais pas la nuit ([PauseNuit]), et relance la connexion si elle est tombée. */
 class Synchro : BroadcastReceiver() {
     override fun onReceive(contexte: Context, intent: Intent) {
         programmer(contexte)
-        lancer(contexte)
+        lancer(contexte, "com.alexandre.rstfitness.SYNCHRO")
     }
 
     companion object {
@@ -48,7 +49,7 @@ class Synchro : BroadcastReceiver() {
             }
         }
 
-        fun lancer(contexte: Context) {
+        fun lancer(contexte: Context, origine: String = PauseNuit.OUVERTURE) {
             if (contexte.getSystemService(BluetoothManager::class.java)?.adapter?.isEnabled != true) return
             VeilleConnexion.repartir()
             val app = GBApplication.app()
@@ -60,7 +61,7 @@ class Synchro : BroadcastReceiver() {
             }
             // Une relève pendant un envoi à la montre pourrait le faire échouer.
             if (AppsMontre.occupe || CadransMontre.envoi.value is Envoi.EnCours) return
-            GBAutoFetchReceiver().onReceive(contexte, Intent("com.alexandre.rstfitness.SYNCHRO"))
+            GBAutoFetchReceiver().onReceive(contexte, Intent(origine))
         }
 
         /** Réglages de départ, posés une seule fois. */
@@ -82,6 +83,48 @@ class Synchro : BroadcastReceiver() {
             programmer(contexte)
             VeilleConnexion.demarrer(contexte)
             MessagesFocus.charger()
+        }
+    }
+}
+
+/**
+ * Relever la montre pendant le sommeil lui fait archiver une nuit pas finie, qui peut se retrouver coupée en morceaux.
+ * Pas de relève automatique de 22 h jusqu'à une demi-heure après le premier déverrouillage du matin, ni tant que la montre signale le sommeil.
+ */
+object PauseNuit {
+    const val OUVERTURE = "com.alexandre.rstfitness.OUVERTURE"
+    private const val SOIR = 22
+    private const val MATIN = 6
+    private const val FIN = 11
+    private const val REPIT = 30 * 60_000L
+    private const val SOMMEIL_MAX = 14 * 3_600_000L
+
+    @Volatile private var endormi = 0L
+
+    private val prefs get() = GBApplication.app().getSharedPreferences("rst", Context.MODE_PRIVATE)
+
+    @JvmStatic
+    fun sommeil(oui: Boolean) {
+        if (!oui) endormi = 0 else if (endormi == 0L) endormi = SystemClock.elapsedRealtime()
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    fun enPause(origine: String?, maintenant: ZonedDateTime = ZonedDateTime.now()): Boolean {
+        if (origine == OUVERTURE) return false
+        val h = maintenant.hour
+        val t = maintenant.toInstant().toEpochMilli()
+        val debut = maintenant.toLocalDate().atTime(MATIN, 0).atZone(maintenant.zone).toInstant().toEpochMilli()
+        var reveil = prefs.getLong("reveil", 0).takeIf { it in debut..t }
+        if (origine == Intent.ACTION_USER_PRESENT && reveil == null && h in MATIN until FIN) {
+            reveil = t
+            prefs.edit { putLong("reveil", t) }
+        }
+        if (endormi != 0L && SystemClock.elapsedRealtime() - endormi < SOMMEIL_MAX) return true
+        return when (h) {
+            in FIN until SOIR -> false
+            in MATIN until FIN -> reveil == null || t - reveil < REPIT
+            else -> true
         }
     }
 }

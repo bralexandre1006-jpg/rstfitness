@@ -733,6 +733,7 @@ public class XiaomiSystemService extends AbstractXiaomiService implements Xiaomi
         }
 
         currentSleepDetectionState = newState;
+        com.alexandre.rstfitness.PauseNuit.sommeil(newState == SleepState.ASLEEP);
     }
 
     public void handlePhoneSilentModeGet() {
@@ -810,6 +811,7 @@ public class XiaomiSystemService extends AbstractXiaomiService implements Xiaomi
             }
 
             currentSleepDetectionState = newSleepState;
+            com.alexandre.rstfitness.PauseNuit.sommeil(newSleepState == SleepState.ASLEEP);
         }
 
         // handle wearing state from message
