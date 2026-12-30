@@ -1,6 +1,7 @@
 package com.alexandre.rstfitness
 
 import android.app.AlarmManager
+import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.bluetooth.BluetoothManager
 import android.content.BroadcastReceiver
@@ -10,6 +11,7 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.content.IntentCompat
 import androidx.core.content.edit
@@ -19,9 +21,8 @@ import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice
 import nodomain.freeyourgadget.gadgetbridge.service.receivers.GBAutoFetchReceiver
 import nodomain.freeyourgadget.gadgetbridge.util.GBPrefs
 import org.slf4j.LoggerFactory
-import java.time.ZonedDateTime
 
-/** Relève la montre toutes les 5 minutes environ, écran éteint compris mais pas la nuit ([PauseNuit]), et relance la connexion si elle est tombée. */
+/** Relève la montre toutes les 5 minutes environ quand le téléphone est utilisé ([PauseNuit]), et relance la connexion si elle est tombée. */
 class Synchro : BroadcastReceiver() {
     override fun onReceive(contexte: Context, intent: Intent) {
         programmer(contexte)
@@ -82,6 +83,7 @@ class Synchro : BroadcastReceiver() {
             }
             programmer(contexte)
             VeilleConnexion.demarrer(contexte)
+            PauseNuit.demarrer(contexte)
             MessagesFocus.charger()
         }
     }
@@ -89,19 +91,42 @@ class Synchro : BroadcastReceiver() {
 
 /**
  * Relever la montre pendant le sommeil lui fait archiver une nuit pas finie, qui peut se retrouver coupée en morceaux.
- * Pas de relève automatique de 22 h jusqu'à une demi-heure après le premier déverrouillage du matin, ni tant que la montre signale le sommeil.
+ * Les heures de coucher varient : la relève automatique n'a lieu que téléphone déverrouillé, et attend d'autant plus
+ * qu'il est resté longtemps inutilisé (coup d'œil en pleine nuit, réveil). Rien non plus tant que la montre signale le sommeil.
  */
-object PauseNuit {
+object PauseNuit : BroadcastReceiver() {
     const val OUVERTURE = "com.alexandre.rstfitness.OUVERTURE"
-    private const val SOIR = 22
-    private const val MATIN = 6
-    private const val FIN = 11
-    private const val REPIT = 30 * 60_000L
-    private const val SOMMEIL_MAX = 14 * 3_600_000L
+    private const val MINUTE = 60_000L
+    private const val SOMMEIL_MAX = 14 * 60 * MINUTE
 
+    internal var heure: () -> Long = System::currentTimeMillis
     @Volatile private var endormi = 0L
+    @Volatile private var utilise = false
 
     private val prefs get() = GBApplication.app().getSharedPreferences("rst", Context.MODE_PRIVATE)
+
+    fun demarrer(contexte: Context) {
+        contexte.registerReceiver(this, IntentFilter(Intent.ACTION_USER_PRESENT).apply { addAction(Intent.ACTION_SCREEN_OFF) })
+    }
+
+    override fun onReceive(contexte: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_USER_PRESENT) debloque(heure())
+        else if (utilise) {
+            utilise = false
+            prefs.edit { putLong("tel_fin", heure()) }
+        }
+    }
+
+    private fun debloque(t: Long) {
+        if (utilise) return
+        utilise = true
+        val repos = t - prefs.getLong("tel_fin", 0)
+        val attente = if (repos in 0 until 60 * MINUTE) 0 else if (repos in 0 until 180 * MINUTE) 5 * MINUTE else 30 * MINUTE
+        prefs.edit { putLong("tel_pret", maxOf(t + attente, pret(t))) }
+    }
+
+    /** Un changement d'heure du téléphone ne doit pas bloquer la relève. */
+    private fun pret(t: Long) = prefs.getLong("tel_pret", 0).takeIf { it <= t + 30 * MINUTE } ?: 0
 
     @JvmStatic
     fun sommeil(oui: Boolean) {
@@ -109,23 +134,14 @@ object PauseNuit {
     }
 
     @JvmStatic
-    @JvmOverloads
-    fun enPause(origine: String?, maintenant: ZonedDateTime = ZonedDateTime.now()): Boolean {
+    fun enPause(origine: String?): Boolean {
         if (origine == OUVERTURE) return false
-        val h = maintenant.hour
-        val t = maintenant.toInstant().toEpochMilli()
-        val debut = maintenant.toLocalDate().atTime(MATIN, 0).atZone(maintenant.zone).toInstant().toEpochMilli()
-        var reveil = prefs.getLong("reveil", 0).takeIf { it in debut..t }
-        if (origine == Intent.ACTION_USER_PRESENT && reveil == null && h in MATIN until FIN) {
-            reveil = t
-            prefs.edit { putLong("reveil", t) }
-        }
+        val app = GBApplication.app()
+        if (app.getSystemService(PowerManager::class.java)?.isInteractive != true || app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) return true
+        val t = heure()
+        debloque(t)
         if (endormi != 0L && SystemClock.elapsedRealtime() - endormi < SOMMEIL_MAX) return true
-        return when (h) {
-            in FIN until SOIR -> false
-            in MATIN until FIN -> reveil == null || t - reveil < REPIT
-            else -> true
-        }
+        return t < pret(t)
     }
 }
 

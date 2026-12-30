@@ -48,7 +48,7 @@ public class GBAutoFetchReceiver extends BroadcastReceiver {
         }
 
         if (com.alexandre.rstfitness.PauseNuit.enPause(intent.getAction())) {
-            LOG.info("Not auto-fetching during the night");
+            LOG.info("Not auto-fetching, phone unused or user asleep");
             return;
         }
 
