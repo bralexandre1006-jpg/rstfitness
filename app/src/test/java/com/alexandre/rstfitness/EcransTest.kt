@@ -83,7 +83,7 @@ class EcransTest : TestBase() {
             }
             val couche = (minuit - 25 * 60 + d * 300) * 1000
             var t = couche
-            for ((stade, duree) in listOf(3 to 22, 2 to 51, 3 to 34, 4 to 18, 3 to 41, 2 to 38, 3 to 29, 4 to 31, 5 to 6, 3 to 47, 4 to 39, 3 to 44, 4 to 25, 3 to 27)) {
+            for ((stade, duree) in listOf(3 to 22 + d % 3 * 14, 2 to 51, 3 to 34, 4 to 18, 3 to 41, 2 to 38, 3 to 29, 4 to 31, 5 to 6, 3 to 47, 4 to 39, 3 to 44, 4 to 25, 3 to 27)) {
                 phases += XiaomiSleepStageSample().apply { timestamp = t; stage = stade }
                 t += duree * 60_000L
             }
@@ -94,6 +94,15 @@ class EcransTest : TestBase() {
         XiaomiSleepTimeSampleProvider(m, daoSession).persistSamples(temps, context)
         XiaomiSleepStageSampleProvider(m, daoSession).persistSamples(phases, context)
         XiaomiDailySummarySampleProvider(m, daoSession).persistSamples(resumes, context)
+        val hier = temps[1].timestamp
+        nodomain.freeyourgadget.gadgetbridge.devices.GenericRespiratoryRateSampleProvider(m, daoSession).persistSamples(
+            listOf(14f, 15f).mapIndexed { i, r -> nodomain.freeyourgadget.gadgetbridge.entities.GenericRespiratoryRateSample().apply { timestamp = hier + (i + 1) * 3_600_000L; respiratoryRate = r } }, context)
+        modele.addGBActivitySamples(listOf(98, 94).mapIndexed { i, o ->
+            modele.createActivitySample().apply {
+                timestamp = ((hier + (i + 1) * 3_600_000L) / 1000).toInt(); deviceId = idAppareil; userId = idUtilisateur
+                heartRate = 56; steps = 0; rawKind = -1; rawIntensity = 10; distanceCm = 0; activeCalories = 0; energy = 0; spo2 = o
+            }
+        })
     }
 
     private fun attendre(ms: Long) = repeat((ms / 50).toInt()) {
@@ -219,6 +228,18 @@ class EcransTest : TestBase() {
         assertEquals(89, nuit.parPhase[Phase.Profond.ordinal])
         assertEquals(113, nuit.parPhase[Phase.Paradoxal.ordinal])
         assertEquals(6, nuit.parPhase[Phase.Eveil.ordinal])
+        assertEquals(-25, nuit.depart)
+        assertEquals(1, nuit.reveils)
+        assertEquals(99, nuit.efficacite)
+        assertEquals(22, nuit.premierProfond)
+        assertEquals(4, nuit.cycles)
+        val detail = Donnees.detail(m, nuit)
+        assertTrue(detail.bpm.isNotEmpty() && detail.minutes.all { it in 0..nuit.total })
+        assertEquals(detail.bas, detail.bpm[detail.minutes.indexOf(detail.minuteBas!!)])
+        assertNull(detail.souffle); assertNull(detail.oxygene)
+        val hier = Donnees.detail(m, nuits.getValue(aujourdhui.minusDays(1)))
+        assertEquals(14.5f, hier.souffle!!, .01f)
+        assertEquals(96, hier.oxygene); assertEquals(94, hier.oxygeneBas)
         val coeur = Donnees.coeur(m, aujourdhui)
         assertEquals(288, coeur.bpm.size)
         assertEquals(54, coeur.repos)
@@ -393,8 +414,11 @@ class EcransTest : TestBase() {
         assertTrue("glisser vers le bas ferme", !tiree.isShowing)
         choixDesNotifs()
         val y = vue.height - 50 * 3f
-        toucher(vue, vue.width / 2f, y); attendre(2500); image(ecran.get().window, "sommeil"); defiler(vue); image(ecran.get().window, "sommeil-bas")
-        repeat(3) { remonter(vue) }
+        toucher(vue, vue.width / 2f, y); attendre(2500); image(ecran.get().window, "sommeil")
+        toucher(vue, vue.width * .5f, 380 * 3f); attendre(400); image(ecran.get().window, "sommeil-touche"); attendre(3000)
+        defiler(vue); image(ecran.get().window, "sommeil-bas"); defiler(vue); defiler(vue); image(ecran.get().window, "sommeil-fin")
+        toucher(vue, vue.width * .7f, ouHoraires(vue)); attendre(1500); image(ecran.get().window, "sommeil-horaires"); attendre(300); image(ecran.get().window, "sommeil-horaires")
+        repeat(5) { remonter(vue) }
         toucher(vue, vue.width / 2f, (45 + 96) * 3f); attendre(1500)
         val feuille = org.robolectric.shadows.ShadowDialog.getLatestDialog()
         assertNotNull(feuille)
@@ -406,6 +430,8 @@ class EcransTest : TestBase() {
         toucher(vue, vue.width * .8f, ouOnglets); attendre(1500); image(ecran.get().window, "coeur-repos"); attendre(300); image(ecran.get().window, "coeur-repos")
         ecran.pause().stop().destroy()
     }
+
+    private fun ouHoraires(vue: android.view.View) = vue.height - 407 * 3f
 
     private fun premiereOuverture() {
         CadransMontre.liste.value = null

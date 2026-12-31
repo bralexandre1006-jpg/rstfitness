@@ -16,9 +16,32 @@ enum class Phase(val nom: String) { Eveil("Éveil"), Paradoxal("Paradoxal"), Leg
 /** [debut] et [fin] en minutes depuis le début de la nuit. */
 data class Morceau(val phase: Phase, val debut: Int, val fin: Int)
 
-class Nuit(val couche: Int, val total: Int, val morceaux: List<Morceau>, val siestes: List<Pair<Int, Int>>) {
+/** [depart] : minutes entre minuit du jour du réveil et le début de la nuit, négatif si elle commence la veille. */
+class Nuit(val debut: Long, val depart: Int, val couche: Int, val total: Int, val morceaux: List<Morceau>, val siestes: List<Pair<Int, Int>>) {
     val parPhase: IntArray = IntArray(4) { p -> morceaux.sumOf { if (it.phase.ordinal == p) it.fin - it.debut else 0 } }
     val sommeil: Int = parPhase.drop(1).sum()
+    val efficacite: Int = (sommeil * 100f / total.coerceAtLeast(1)).roundToInt()
+
+    /** Éveils entourés de sommeil : le premier et le dernier passage ne comptent pas. */
+    val reveils: Int = morceaux.drop(1).dropLast(1).count { it.phase == Phase.Eveil }
+    val premierProfond: Int? = morceaux.firstOrNull { it.phase == Phase.Profond }?.debut
+
+    /** Estimation : un cycle se termine par du sommeil paradoxal ; deux passages à moins de 30 min sont le même cycle. */
+    val cycles: Int = morceaux.filter { it.phase == Phase.Paradoxal }.let { p -> p.indices.count { it == 0 || p[it].debut - p[it - 1].fin >= 30 } }
+
+    fun phaseA(minute: Int): Morceau? = morceaux.firstOrNull { minute >= it.debut && minute < it.fin }
+}
+
+/** Mesures prises pendant la nuit ; [minutes] comptées depuis son début. */
+class DetailNuit(val minutes: IntArray, val bpm: IntArray, val souffle: Float?, val oxygene: Int?, val oxygeneBas: Int?) {
+    val moyenne: Int? = if (bpm.isEmpty()) null else bpm.average().roundToInt()
+    val bas: Int? = bpm.minOrNull()
+    val haut: Int? = bpm.maxOrNull()
+    val minuteBas: Int? = bas?.let { minutes[bpm.indexOf(it)] }
+
+    /** Moyenne par tranche de 5 minutes : (minute du milieu, bpm). */
+    val courbe: List<Pair<Float, Float>> = bpm.indices.groupBy { minutes[it] / 5 }.toSortedMap()
+        .map { (t, i) -> t * 5 + 2.5f to i.map { bpm[it] }.average().toFloat() }
 }
 
 class JourCoeur(val minutes: IntArray, val bpm: IntArray, val repos: Int?) {
@@ -73,8 +96,29 @@ object Donnees {
         val t1 = a.atTime(18, 0).atZone(zone).toEpochSecond().toInt()
         return GBApplication.acquireDbReadOnly().use { db ->
             montre.deviceCoordinator.getSleepSessionProvider(montre, db.daoSession).getSleepSessionsCenteredIn(t0, t1)
-                .groupBy { Instant.ofEpochMilli((it.startTime + it.endTime) / 2).atZone(zone).toLocalDateTime().plusHours(6).toLocalDate() }
+                .groupBy(::jourDuReveil)
                 .mapValues { nuit(it.value) }
+        }
+    }
+
+    private fun jourDuReveil(s: SleepSession): LocalDate =
+        Instant.ofEpochMilli((s.startTime + s.endTime) / 2).atZone(zone).toLocalDateTime().plusHours(6).toLocalDate()
+
+    fun detail(montre: GBDevice, nuit: Nuit): DetailNuit {
+        val fin = nuit.debut + nuit.total * 60_000L
+        return GBApplication.acquireDbReadOnly().use { db ->
+            val c = montre.deviceCoordinator
+            val coeur = c.getSampleProvider(montre, db.daoSession)!!
+                .getAllActivitySamples((nuit.debut / 1000).toInt(), (fin / 1000).toInt()).filter { it.heartRate in 25..230 }
+            val souffles = c.getRespiratoryRateSampleProvider(montre, db.daoSession)?.getAllSamples(nuit.debut, fin).orEmpty()
+                .map { it.respiratoryRate }.filter { it > 0 }
+            val oxygene = c.getSpo2SampleProvider(montre, db.daoSession)?.getAllSamples(nuit.debut, fin).orEmpty()
+                .map { it.spo2 }.filter { it in 50..100 }
+            DetailNuit(
+                IntArray(coeur.size) { ((coeur[it].timestamp - nuit.debut / 1000) / 60).toInt() }, IntArray(coeur.size) { coeur[it].heartRate },
+                if (souffles.isEmpty()) null else souffles.average().toFloat(),
+                if (oxygene.isEmpty()) null else oxygene.average().roundToInt(), oxygene.minOrNull(),
+            )
         }
     }
 
@@ -83,6 +127,8 @@ object Donnees {
         fun min(t: Long) = ((t - nuit.startTime) / 60000.0).roundToInt()
         fun horloge(t: Long) = Instant.ofEpochMilli(t).atZone(zone).let { it.hour * 60 + it.minute }
         return Nuit(
+            debut = nuit.startTime,
+            depart = ((nuit.startTime / 1000 - debut(jourDuReveil(nuit))) / 60).toInt(),
             couche = horloge(nuit.startTime),
             total = min(nuit.endTime),
             morceaux = nuit.stages.map { Morceau(phase(it.kind), min(it.startTime), min(it.endTime)) }.filter { it.fin > it.debut },

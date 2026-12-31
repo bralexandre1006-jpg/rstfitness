@@ -50,6 +50,8 @@ data class Cadran(
     val surMontre: Boolean, val actif: Boolean, val supprimable: Boolean,
 )
 
+private const val HABITUDE = 7L
+
 class Modele(app: Application) : AndroidViewModel(app) {
     var montre by mutableStateOf(Montre()); private set
     var aujourdhui: LocalDate by mutableStateOf(LocalDate.now()); private set
@@ -61,6 +63,7 @@ class Modele(app: Application) : AndroidViewModel(app) {
     var message by mutableStateOf<String?>(null)
 
     val nuits = mutableStateMapOf<LocalDate, Nuit>()
+    val details = mutableStateMapOf<LocalDate, DetailNuit>()
     val repos = mutableStateMapOf<LocalDate, Int>()
     val moisCharges = mutableStateListOf<YearMonth>()
     val coeurs = mutableStateMapOf<LocalDate, JourCoeur>()
@@ -126,7 +129,7 @@ class Modele(app: Application) : AndroidViewModel(app) {
             nouvelle.getBatteryLevel(0), nouvelle.isBusy,
         )
         if (change) {
-            nuits.clear(); repos.clear(); moisCharges.clear(); coeurs.clear()
+            nuits.clear(); details.clear(); repos.clear(); moisCharges.clear(); coeurs.clear()
             pasBase = null; pas = null; premierJour = null
             rafraichir()
         }
@@ -159,7 +162,8 @@ class Modele(app: Application) : AndroidViewModel(app) {
             val total = lire { Donnees.pas(a, aujourdhui) }
             if (total != null) { pasBase = total; majPas() }
             if (premierJour == null) premierJour = lire { Donnees.premierJour(a) }
-            (jours.map { YearMonth.from(it) } + moisCharges).distinct().forEach { mois(it, true) }
+            ((jours + jour.minusDays(HABITUDE)).map { YearMonth.from(it) } + moisCharges).distinct().forEach { mois(it, true) }
+            detail(jour, true)
             jours.forEach { coeur(it, true) }
         }
     }
@@ -187,6 +191,17 @@ class Modele(app: Application) : AndroidViewModel(app) {
         if (a.address == appareil?.address) coeurs[j] = c
     }
 
+    private suspend fun detail(j: LocalDate, encore: Boolean = false) {
+        val a = appareil ?: return
+        val n = nuits[j] ?: return
+        if (!encore && j in details) return
+        val d = lire { Donnees.detail(a, n) } ?: return
+        if (a.address == appareil?.address) details[j] = d
+    }
+
+    /** Les nuits d'avant [j], pour comparer. */
+    fun habitude(j: LocalDate): List<Nuit> = (1..HABITUDE).mapNotNull { nuits[j.minusDays(it)] }.takeIf { it.size >= 3 }.orEmpty()
+
     fun chargerMois(m: YearMonth) { viewModelScope.launch { mois(m) } }
 
     fun choisir(j: LocalDate) {
@@ -194,7 +209,8 @@ class Modele(app: Application) : AndroidViewModel(app) {
         val lundi = jour.minusDays(jour.dayOfWeek.value - 1L)
         viewModelScope.launch {
             coeur(jour)
-            listOf(jour.minusDays(6), lundi, jour, lundi.plusDays(6)).map { YearMonth.from(it) }.distinct().forEach { mois(it) }
+            listOf(jour, jour.minusDays(HABITUDE), lundi, jour, lundi.plusDays(6)).map { YearMonth.from(it) }.distinct().forEach { mois(it) }
+            detail(jour)
         }
     }
 
